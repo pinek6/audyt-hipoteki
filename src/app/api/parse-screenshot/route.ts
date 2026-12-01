@@ -7,7 +7,10 @@ import { SUPPORTED_BANKS } from '@/lib/banks';
 // Vercel function time limit for this route (seconds).
 export const maxDuration = 30;
 
-const GEMINI_TIMEOUT_MS = 18_000;
+/** Total time budget for all Gemini attempts (stays below maxDuration). */
+const GEMINI_TOTAL_TIMEOUT_MS = 24_000;
+/** Time given to a non-final attempt before moving on (a hanging model should not eat the budget). */
+const GEMINI_ATTEMPT_TIMEOUT_MS = 9_000;
 const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']);
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
@@ -46,6 +49,11 @@ export type ScreenshotErrorCode =
 
 function errorResponse(error: ScreenshotErrorCode, status: number) {
     return NextResponse.json({ success: false, error }, { status });
+}
+
+/** "Lite" models return 400 INVALID_ARGUMENT for thinkingBudget: 0 (verified against the API). */
+function supportsZeroThinkingBudget(model: string): boolean {
+    return !model.includes('lite');
 }
 
 /** 429 (quota spike) and 5xx (model overloaded) from Gemini are worth retrying. */
@@ -106,38 +114,48 @@ export async function POST(req: NextRequest) {
     // The image is processed in memory only and never persisted (GDPR).
     const base64Image = Buffer.from(await file.arrayBuffer()).toString('base64');
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+    const deadline = new AbortController();
+    const deadlineId = setTimeout(() => deadline.abort(), GEMINI_TOTAL_TIMEOUT_MS);
+    const startedAt = Date.now();
 
     try {
         const ai = new GoogleGenAI({ apiKey });
-        const request = {
-            contents: [buildPrompt(new Date()), { inlineData: { data: base64Image, mimeType: file.type } }],
-            config: {
-                temperature: 0.1,
-                // Disables long "thinking": ~1.5 s response instead of 12+ s.
-                thinkingConfig: { thinkingBudget: 0 },
-                abortSignal: controller.signal,
-                responseMimeType: 'application/json',
-                responseSchema: RESPONSE_SCHEMA,
-            },
-        };
+        const contents = [buildPrompt(new Date()), { inlineData: { data: base64Image, mimeType: file.type } }];
 
-        // Model overload (503) and quota spikes (429) are usually transient: retry the primary model
-        // once, then fall back to GEMINI_FALLBACK_MODEL if configured.
-        const attempts = [GEMINI_MODEL, GEMINI_MODEL, GEMINI_FALLBACK_MODEL].filter(
-            (model): model is string => Boolean(model)
-        );
+        // Overload (503), quota spikes (429) and hanging requests are usually transient. With a fallback
+        // model configured: primary once (short timeout), then the fallback with the remaining time.
+        // Without one: the primary model twice.
+        const attempts = GEMINI_FALLBACK_MODEL ? [GEMINI_MODEL, GEMINI_FALLBACK_MODEL] : [GEMINI_MODEL, GEMINI_MODEL];
         let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+
         for (const [i, model] of attempts.entries()) {
+            const isLastAttempt = i === attempts.length - 1;
+            const remainingMs = GEMINI_TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
+            const attemptTimeoutMs = isLastAttempt ? remainingMs : Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remainingMs);
+            const attemptSignal = AbortSignal.any([deadline.signal, AbortSignal.timeout(attemptTimeoutMs)]);
+
             try {
-                response = await ai.models.generateContent({ model, ...request });
+                response = await ai.models.generateContent({
+                    model,
+                    contents,
+                    config: {
+                        temperature: 0.1,
+                        // Disables long "thinking" (~1.5 s instead of 12+ s). Lite models reject this setting.
+                        ...(supportsZeroThinkingBudget(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                        abortSignal: attemptSignal,
+                        responseMimeType: 'application/json',
+                        responseSchema: RESPONSE_SCHEMA,
+                    },
+                });
                 break;
             } catch (err) {
-                const isLastAttempt = i === attempts.length - 1;
-                if (!isTransientGeminiError(err) || isLastAttempt) throw err;
-                console.warn(`Gemini ${model} unavailable (attempt ${i + 1}), retrying:`, (err as Error).message);
-                await sleep(RETRY_DELAY_MS * (i + 1), controller.signal);
+                const attemptTimedOut = attemptSignal.aborted && !deadline.signal.aborted;
+                if (isLastAttempt || !(isTransientGeminiError(err) || attemptTimedOut)) throw err;
+                console.warn(
+                    `Gemini ${model} unavailable (attempt ${i + 1}/${attempts.length}), retrying:`,
+                    attemptTimedOut ? `no response within ${attemptTimeoutMs} ms` : (err as Error).message
+                );
+                await sleep(RETRY_DELAY_MS, deadline.signal);
             }
         }
         if (!response) return errorResponse('ANALYSIS_FAILED', 500);
@@ -158,11 +176,12 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ success: true, data });
     } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') return errorResponse('TIMEOUT', 504);
-        console.error('Screenshot analysis failed:', err instanceof Error ? err.message : err);
+        const isTimeout = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+        console.error('Screenshot analysis failed:', isTimeout ? 'timeout' : err instanceof Error ? err.message : err);
+        if (isTimeout) return errorResponse('TIMEOUT', 504);
         if (isTransientGeminiError(err)) return errorResponse('MODEL_BUSY', 503);
         return errorResponse('ANALYSIS_FAILED', 500);
     } finally {
-        clearTimeout(timeoutId);
+        clearTimeout(deadlineId);
     }
 }
