@@ -21,6 +21,7 @@ import { OfferList } from './OfferList';
 import { UnlockPanel } from './UnlockPanel';
 import { LeadModal, type LeadFormData } from './LeadModal';
 import { MonitoringCard, type MonitoringFormData } from './MonitoringCard';
+import { ReportDownloadButton } from './ReportDownloadButton';
 import {
     DEFAULT_LOAN_FORM_VALUES,
     type LoanFormValues,
@@ -229,6 +230,10 @@ export function AuditApp() {
                             )}
 
                             <VerdictCard audit={audit} />
+                            <ReportDownloadButton
+                                auditId={session.auditId}
+                                accessToken={session.accessToken}
+                            />
 
                             {audit.verdict === 'NOT_WORTH_IT' && (
                                 <>

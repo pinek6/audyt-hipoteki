@@ -30,6 +30,8 @@ export const userLoanInputSchema = z
 const uuid = z.uuid();
 const accessToken = z.string().min(20).max(200);
 
+export const reportRequestSchema = z.object({ auditId: uuid, accessToken });
+
 export const unlockRequestSchema = z.object({
     auditId: uuid,
     accessToken,

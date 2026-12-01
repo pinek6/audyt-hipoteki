@@ -51,6 +51,7 @@ export const RATE_LIMITS = {
     audit: { name: 'audit', max: 30, windowSeconds: 3600, failOpen: true },
     unlock: { name: 'unlock', max: 10, windowSeconds: 3600, failOpen: false },
     lead: { name: 'lead', max: 5, windowSeconds: 3600, failOpen: true },
+    report: { name: 'report', max: 20, windowSeconds: 3600, failOpen: true },
     monitor: { name: 'monitor', max: 5, windowSeconds: 3600, failOpen: true },
 } satisfies Record<string, RateLimitRule>;
 

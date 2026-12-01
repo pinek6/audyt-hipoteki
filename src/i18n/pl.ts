@@ -10,6 +10,7 @@ import type {
 } from '@/lib/refinanceEngine';
 import type { ActionErrorCode } from '@/app/actions/auditActions';
 import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
+import type { Recommendation } from '@/lib/report/recommendations';
 
 /** Bump whenever consentText changes, so stored consents can be traced to the exact wording. */
 export const CONSENT_VERSION = '2026-12-01';
@@ -285,6 +286,93 @@ export const pl = {
         details: 'Pokaż szczegóły wyliczeń',
         detailsHint: 'Wykres, porównanie i oferty, które sprawdziliśmy',
         expertLink: 'Chcesz negocjować obniżkę marży w obecnym banku? Porozmawiaj z ekspertem (0 zł)',
+    },
+    report: {
+        download: 'Pobierz raport PDF',
+        downloading: 'Przygotowuję PDF...',
+        downloadError: 'Nie udało się wygenerować raportu. Spróbuj ponownie.',
+        fileName: (date: string) => `audyt-refinansowania-${date}.pdf`,
+        brand: 'Audytor Refinansowania',
+        title: 'Raport z audytu kredytu hipotecznego',
+        meta: (date: string, id: string) => `Data audytu: ${date} • Nr raportu: ${id}`,
+        lockedNote:
+            'Nazwy banków są ukryte — odblokuj pełny raport w aplikacji, aby zobaczyć banki, analizę haczyków i pełne porównanie.',
+        sections: {
+            summary: 'Podsumowanie',
+            currentLoan: 'Twój obecny kredyt',
+            comparison: 'Obecny kredyt a najlepsza oferta',
+            chart: 'Zysk ze zmiany banku narastająco (5 lat)',
+            offers: 'Najlepiej dopasowane oferty',
+            switchingCost: 'Jednorazowy koszt zmiany banku',
+            recommendations: 'Rekomendacje i kolejne kroki',
+            documents: 'Dokumenty, które warto przygotować',
+            assumptions: 'Założenia i zastrzeżenia',
+        },
+        loanFields: {
+            bank: 'Bank',
+            principal: 'Pozostały kapitał',
+            term: 'Pozostały okres',
+            rate: 'Oprocentowanie',
+            rateType: 'Rodzaj stopy',
+            fixedEnd: 'Koniec stałej stopy',
+            propertyValue: 'Wartość nieruchomości',
+            ltv: 'LTV',
+            insurance: 'Ubezpieczenia (mies.)',
+            exitFee: 'Prowizja za wcześniejszą spłatę',
+        },
+        rateTypes: { FIXED: 'stała (okresowo)', VARIABLE: 'zmienna' },
+        notProvided: 'nie podano',
+        breakdown: {
+            valuationFee: 'Wycena nieruchomości (operat)',
+            courtAndTaxFee: 'Opłaty sądowe i PCC (wpis, wykreślenie hipoteki)',
+            newBankCommission: 'Prowizja nowego banku',
+            oldBankExitFee: 'Prowizja za wcześniejszą spłatę w obecnym banku',
+            firstYearLifeInsUpfront: 'Ubezpieczenie na życie płatne z góry (1. rok)',
+            cashbackBonus: 'Premia od nowego banku',
+            total: 'Razem',
+        },
+        chartCaption:
+            'Poniżej zera: zmiana jeszcze się nie zwróciła. Przecięcie z zerem: moment zwrotu kosztów. Ostatni punkt: zysk netto po 5 latach.',
+        recommendations: (r: Recommendation): string => {
+            switch (r.code) {
+                case 'COMPARE_TOP_OFFERS':
+                    return `Złóż wnioski równolegle w ${r.count === 1 ? 'najlepszym banku' : `${r.count} najlepszych bankach`} z rankingu. Ostateczne warunki zależą od oceny zdolności kredytowej — kilka decyzji daje pole do negocjacji.`;
+                case 'NEGOTIATE_CURRENT_BANK':
+                    return 'Pokaż te wyliczenia w obecnym banku i poproś o aneks obniżający marżę lub oprocentowanie. Aneks nie wymaga wyceny ani opłat sądowych.';
+                case 'FIXED_ENDING_SOON':
+                    return `Twoja stała stopa kończy się za ${monthsPl(r.months)}. Zaplanuj zmianę tak, aby nowy kredyt ruszył przed tym terminem — po nim bank może zaproponować mniej korzystny aneks.`;
+                case 'CHECK_EXIT_FEE':
+                    return `Obecny bank może pobrać ok. ${pln(r.amount)} za wcześniejszą spłatę. Sprawdź w umowie, do kiedy obowiązuje ta prowizja — czasem opłaca się poczekać kilka miesięcy.`;
+                case 'REVIEW_INSURANCE':
+                    return 'Porównaj warunki ubezpieczenia na życie: jak długo jest wymagane, czy możesz przedstawić własną polisę i ile kosztuje po pierwszym roku.';
+                case 'MARGIN_AFTER_FIXED':
+                    return `Po okresie stałej stopy oprocentowanie wyniesie ${r.index.replace('_', ' ')} + ${pct(r.margin)} marży. To ta marża będzie obowiązywać przez resztę kredytu — porównuj ją między bankami.`;
+                case 'REFUND_UPFRONT_COSTS':
+                    return 'Po spłacie obecnego kredytu poproś stary bank o zwrot proporcjonalnej części kosztów zapłaconych z góry, np. prowizji lub ubezpieczenia (art. 39 ustawy o kredycie hipotecznym).';
+                case 'GOLDEN_MIDDLE':
+                    return `Strategia „Złotego Środka”: po zmianie płać dalej dotychczasową ratę, a różnicę przeznaczaj na nadpłatę. Spłacisz kredyt ok. ${yearsAndMonthsPl(r.monthsSaved)} szybciej i oszczędzisz ok. ${pln(r.interestSaved)} odsetek.`;
+                case 'ENABLE_MONITORING':
+                    return 'Dziś zmiana banku się nie opłaca. Włącz Strażnika Stóp w aplikacji — powiadomimy Cię, gdy oferty rynkowe sprawią, że refinansowanie zacznie się opłacać.';
+                case 'REVISIT_BEFORE_FIXED_END':
+                    return `Wróć do audytu za ok. ${monthsPl(r.months)} — na kilka miesięcy przed końcem stałej stopy — zanim bank zaproponuje nowy aneks.`;
+                case 'CONSIDER_OVERPAYMENT':
+                    return 'Jeśli masz nadwyżki, rozważ nadpłatę kredytu w obecnym banku (sprawdź limity i ewentualne opłaty w umowie). Nadpłata skraca okres lub obniża ratę bez kosztów zmiany banku.';
+                case 'KEEP_SUBSIDY':
+                    return 'Nie przenoś kredytu z dopłatami rządowymi — utracisz dopłaty do rat. Zachowaj obecną umowę.';
+            }
+        },
+        documents: [
+            'Zaświadczenie z obecnego banku o saldzie zadłużenia i numerze rachunku do spłaty',
+            'Umowa kredytu wraz ze wszystkimi aneksami',
+            'Harmonogram spłat lub potwierdzenie terminowej spłaty rat',
+            'Numer księgi wieczystej nieruchomości',
+            'Dokumenty dochodowe: zaświadczenie o zarobkach (umowa o pracę) lub PIT/KPiR za ostatni rok (działalność)',
+            'Wyciągi z konta z ostatnich 3–6 miesięcy',
+            'Dowód osobisty wszystkich kredytobiorców',
+        ],
+        disclaimer:
+            'Raport ma charakter wyłącznie edukacyjno-analityczny. Nie stanowi oferty w rozumieniu Kodeksu cywilnego, doradztwa ani usługi pośrednictwa kredytowego w rozumieniu ustawy o kredycie hipotecznym. Wyliczenia opierają się na podanych danych i ofertach bankowych aktualnych w dniu audytu; ostateczne warunki zależą od decyzji banku.',
+        page: (n: number, total: number) => `Strona ${n} z ${total}`,
     },
     stale: 'Zmieniłeś dane — wynik dotyczy poprzednich parametrów.',
     recalculate: 'Przelicz ponownie',
