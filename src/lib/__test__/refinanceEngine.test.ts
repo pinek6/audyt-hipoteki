@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runRefinanceAudit, BankOffer, UserLoanInput } from '../refinanceEngine';
 import { toAuditView } from '../auditView';
-import { userLoanInputSchema } from '../validation';
+import { parseScreenshotExtraction, userLoanInputSchema } from '../validation';
 
 const MOCK_OFFERS: BankOffer[] = [
     {
@@ -260,5 +260,37 @@ describe('validation - server input schema', () => {
         ['extra field', { referenceDate: '2020-01-01' }],
     ])('rejects %s', (_label, patch) => {
         expect(userLoanInputSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+    });
+});
+
+describe('validation - lenient screenshot extraction', () => {
+    it('keeps valid fields and drops only the invalid ones', () => {
+        const { data, droppedFields } = parseScreenshotExtraction({
+            currentBank: 'PKO BP',
+            remainingPrincipal: 426101.5,
+            remainingMonths: 0,
+            currentInterestRatePct: 8.03,
+            currentRateType: 'FIXED',
+            fixedRateEndDate: '15.10.2031',
+            currentMonthlyInsurance: null,
+            hasGovernmentSubsidies: false,
+            confidenceNote: 'Odczytano kapitał i oprocentowanie.',
+        });
+        expect(data.remainingPrincipal).toBe(426101.5);
+        expect(data.currentInterestRatePct).toBe(8.03);
+        expect(data.hasGovernmentSubsidies).toBe(false);
+        expect(data.remainingMonths).toBeUndefined();
+        expect(data.fixedRateEndDate).toBeUndefined();
+        expect(droppedFields).toHaveLength(2);
+    });
+
+    it('treats empty strings as missing, not invalid', () => {
+        const { data, droppedFields } = parseScreenshotExtraction({ fixedRateEndDate: '', confidenceNote: 'x' });
+        expect(data.fixedRateEndDate).toBeUndefined();
+        expect(droppedFields).toHaveLength(0);
+    });
+
+    it('survives a non-object payload', () => {
+        expect(parseScreenshotExtraction('oops').data).toEqual({});
     });
 });

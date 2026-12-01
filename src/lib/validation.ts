@@ -63,3 +63,29 @@ export const screenshotExtractionSchema = z.object({
 });
 
 export type ScreenshotExtraction = z.infer<typeof screenshotExtractionSchema>;
+
+/**
+ * Lenient parse of the vision model output: each field is validated on its own, so one odd value
+ * (e.g. an empty date string) is dropped instead of discarding the whole extraction.
+ */
+export function parseScreenshotExtraction(raw: unknown): {
+    data: ScreenshotExtraction;
+    droppedFields: string[];
+} {
+    const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const data: Record<string, unknown> = {};
+    const droppedFields: string[] = [];
+
+    for (const [key, fieldSchema] of Object.entries(screenshotExtractionSchema.shape)) {
+        const value = source[key];
+        if (value === undefined || value === null || value === '') continue;
+        const parsed = fieldSchema.safeParse(value);
+        if (parsed.success) {
+            data[key] = parsed.data;
+        } else {
+            droppedFields.push(`${key}=${JSON.stringify(value)}`);
+        }
+    }
+
+    return { data: data as ScreenshotExtraction, droppedFields };
+}

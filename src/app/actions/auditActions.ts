@@ -1,6 +1,6 @@
 'use server';
 
-import { supabaseAdmin } from '@/lib/supabaseServer';
+import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { BankOffer, runRefinanceAudit, AuditResult } from '@/lib/refinanceEngine';
 import { AuditView, toAuditView } from '@/lib/auditView';
 import { userLoanInputSchema, unlockRequestSchema, partnerLeadSchema } from '@/lib/validation';
@@ -56,7 +56,7 @@ function parseOfferRow(row: Record<string, unknown>): BankOffer {
 }
 
 async function loadPostFixedRate(): Promise<number | undefined> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
         .from('market_assumptions')
         .select('value')
         .eq('key', MARKET_ASSUMPTION_POST_FIXED_RATE)
@@ -70,7 +70,7 @@ async function loadPostFixedRate(): Promise<number | undefined> {
 
 /** Loads an audit and verifies that the caller holds the access token issued when it was created. */
 async function loadOwnedAudit(auditId: string, accessToken: string) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
         .from('refinance_audits')
         .select('id, access_token_hash, is_paid_unlocked, full_simulation_result')
         .eq('id', auditId)
@@ -91,7 +91,7 @@ export async function executeRefinanceAudit(
     if (!(await consumeRateLimit(RATE_LIMITS.audit))) return { ok: false, error: 'RATE_LIMITED' };
 
     const [{ data: offers, error: offersError }, postFixedRate] = await Promise.all([
-        supabaseAdmin.from('bank_offers').select('*').eq('is_active', true),
+        getSupabaseAdmin().from('bank_offers').select('*').eq('is_active', true),
         loadPostFixedRate(),
     ]);
 
@@ -103,7 +103,7 @@ export async function executeRefinanceAudit(
     const result = runRefinanceAudit(input, offers.map(parseOfferRow), { postFixedRate });
     const { token, hash } = generateAccessToken();
 
-    const { data: savedAudit, error: insertError } = await supabaseAdmin
+    const { data: savedAudit, error: insertError } = await getSupabaseAdmin()
         .from('refinance_audits')
         .insert({
             access_token_hash: hash,
@@ -157,7 +157,7 @@ export async function unlockAuditWithPromoCode(rawRequest: unknown): Promise<Act
     if (!audit.is_paid_unlocked) {
         if (!isValidPromoCode(code)) return { ok: false, error: 'INVALID_PROMO_CODE' };
 
-        const { error } = await supabaseAdmin
+        const { error } = await getSupabaseAdmin()
             .from('refinance_audits')
             .update({ is_paid_unlocked: true, unlocked_at: new Date().toISOString() })
             .eq('id', auditId);
@@ -183,7 +183,7 @@ export async function submitPartnerLead(rawRequest: unknown): Promise<ActionResu
     const audit = await loadOwnedAudit(lead.auditId, lead.accessToken);
     if (!audit) return { ok: false, error: 'NOT_FOUND' };
 
-    const { error } = await supabaseAdmin.from('partner_leads').insert({
+    const { error } = await getSupabaseAdmin().from('partner_leads').insert({
         audit_id: lead.auditId,
         user_name: lead.userName,
         user_phone: lead.userPhone,

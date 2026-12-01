@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { headers } from 'next/headers';
-import { supabaseAdmin } from './supabaseServer';
+import { getSupabaseAdmin } from './supabaseServer';
 
 export function sha256Hex(value: string): string {
     return createHash('sha256').update(value).digest('hex');
@@ -56,14 +56,16 @@ export const RATE_LIMITS = {
 /** Returns true when the request is allowed. Backed by the consume_rate_limit() Postgres function. */
 export async function consumeRateLimit(rule: RateLimitRule): Promise<boolean> {
     const ipHash = await getClientIpHash();
-    const { data, error } = await supabaseAdmin.rpc('consume_rate_limit', {
-        p_key: `${rule.name}:${ipHash}`,
-        p_max: rule.max,
-        p_window_seconds: rule.windowSeconds,
-    });
-    if (error) {
-        console.error(`Rate limiter unavailable (${rule.name}): ${error.message}`);
+    try {
+        const { data, error } = await getSupabaseAdmin().rpc('consume_rate_limit', {
+            p_key: `${rule.name}:${ipHash}`,
+            p_max: rule.max,
+            p_window_seconds: rule.windowSeconds,
+        });
+        if (error) throw new Error(error.message);
+        return data === true;
+    } catch (err) {
+        console.error(`Rate limiter unavailable (${rule.name}):`, err instanceof Error ? err.message : err);
         return rule.failOpen;
     }
-    return data === true;
 }

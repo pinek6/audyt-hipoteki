@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { RATE_LIMITS, consumeRateLimit } from '@/lib/security';
-import { screenshotExtractionSchema } from '@/lib/validation';
+import { parseScreenshotExtraction } from '@/lib/validation';
 import { SUPPORTED_BANKS } from '@/lib/banks';
 
 // Vercel function time limit for this route (seconds).
@@ -102,13 +102,18 @@ export async function POST(req: NextRequest) {
             },
         });
 
-        const extracted = screenshotExtractionSchema.safeParse(JSON.parse(response.text || '{}'));
-        if (!extracted.success) {
-            console.error('Screenshot extraction failed validation:', extracted.error.message);
+        let raw: unknown;
+        try {
+            raw = JSON.parse(response.text || '{}');
+        } catch {
+            console.error('Screenshot analysis returned non-JSON output:', response.text?.slice(0, 500));
             return errorResponse('ANALYSIS_FAILED', 502);
         }
 
-        const data = extracted.data;
+        const { data, droppedFields } = parseScreenshotExtraction(raw);
+        if (droppedFields.length > 0) {
+            console.warn('Screenshot extraction dropped invalid fields:', droppedFields.join(', '));
+        }
         if (data.currentBank && !SUPPORTED_BANKS.includes(data.currentBank)) data.currentBank = null;
 
         return NextResponse.json({ success: true, data });
