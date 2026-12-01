@@ -477,3 +477,19 @@ describe('offers - data-quality validation', () => {
         expect(issues.map((i) => i.severity)).toEqual(['warning', 'warning', 'warning']);
     });
 });
+
+describe('refinanceEngine - whole-term insurance window', () => {
+    it('does not count the current insurance for the whole remaining term', () => {
+        const withIns = runRefinanceAudit({ ...BASE_INPUT, currentMonthlyInsurance: 322 }, [MOCK_OFFERS[0]]);
+        const without = runRefinanceAudit(BASE_INPUT, [MOCK_OFFERS[0]]);
+        const extra = withIns.currentTotalInterestAndFeesLifetime - without.currentTotalInterestAndFeesLifetime;
+        // 322 zł for the first 60 months only, not for all 278.
+        expect(extra).toBeCloseTo(322 * 60, 0);
+    });
+
+    it('explains tier-based LTV rejections', () => {
+        const tier = { ...MOCK_OFFERS[0], min_ltv: 0.8, max_ltv: 0.9 };
+        const res = runRefinanceAudit(BASE_INPUT, [tier]);
+        expect(res.rejections[0].reason).toMatchObject({ code: 'LTV_OUT_OF_RANGE', minLtv: 0.8, maxLtv: 0.9 });
+    });
+});

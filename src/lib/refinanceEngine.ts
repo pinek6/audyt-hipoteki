@@ -84,7 +84,7 @@ export interface AuditOptions {
 
 export type RejectionReason =
     | { code: 'FIXED_TO_VARIABLE_NOT_ALLOWED' }
-    | { code: 'LTV_OUT_OF_RANGE'; ltv: number; maxLtv: number }
+    | { code: 'LTV_OUT_OF_RANGE'; ltv: number; minLtv: number; maxLtv: number }
     | { code: 'BORROWER_AGE_LIMIT'; maxAge: number }
     | { code: 'LOAN_AMOUNT_OUT_OF_RANGE'; minAmount: number; maxAmount: number }
     | { code: 'REQUIRES_ECO_HOME' }
@@ -258,6 +258,8 @@ interface ScheduleParams {
     lifeInsMonthlyPct?: number;
     lifeInsRequiredMonths?: number;
     accountMonthlyFee?: number;
+    /** Last month in which insurance premiums are charged (unknown durations are capped in the whole-term view). */
+    insuranceLastMonth?: number;
     /** Months to simulate; defaults to the 5-year horizon. */
     horizonMonths?: number;
 }
@@ -309,8 +311,9 @@ function simulateSchedule(params: ScheduleParams) {
                 : Math.min(balance, fixedPrincipalPart);
         const installment = interest + principalPart;
 
-        let monthlyFees = params.monthlyFixedInsurance ?? 0;
-        if (params.lifeInsMonthlyPct && m >= startMonthlyLifeInsFromMonth && m <= lifeInsLastMonth) {
+        const insuranceActive = params.insuranceLastMonth === undefined || m <= params.insuranceLastMonth;
+        let monthlyFees = insuranceActive ? (params.monthlyFixedInsurance ?? 0) : 0;
+        if (insuranceActive && params.lifeInsMonthlyPct && m >= startMonthlyLifeInsFromMonth && m <= lifeInsLastMonth) {
             monthlyFees += balance * params.lifeInsMonthlyPct;
         }
         if (params.accountMonthlyFee) {
@@ -410,7 +413,10 @@ function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number, t
     }
 
     if (ltv > offer.max_ltv + 0.0001 || ltv < offer.min_ltv) {
-        return { eligible: false, reason: { code: 'LTV_OUT_OF_RANGE', ltv, maxLtv: offer.max_ltv } };
+        return {
+            eligible: false,
+            reason: { code: 'LTV_OUT_OF_RANGE', ltv, minLtv: offer.min_ltv, maxLtv: offer.max_ltv },
+        };
     }
 
     if (
@@ -568,10 +574,13 @@ export function runRefinanceAudit(
         (input.currentRateType === 'FIXED' && monthsUntilFixedEnds === null && input.remainingMonths > SIMULATION_HORIZON_MONTHS
             ? SIMULATION_HORIZON_MONTHS
             : null);
+    // We do not know how long the current insurance lasts, so in the whole-term view insurance is counted
+    // for the first 5 years on both sides (the same window as the 5-year comparison).
     const currentLifetime = simulateSchedule({
         ...currentParams,
         rateChangeAfterMonth: lifetimeResetMonth,
         horizonMonths: input.remainingMonths,
+        insuranceLastMonth: SIMULATION_HORIZON_MONTHS,
     });
 
     const baseResult = {
@@ -633,7 +642,11 @@ export function runRefinanceAudit(
             accountMonthlyFee: offer.account_monthly_fee,
         };
         const newSim = simulateSchedule(offerParams);
-        const newLifetime = simulateSchedule({ ...offerParams, horizonMonths: termMonths });
+        const newLifetime = simulateSchedule({
+            ...offerParams,
+            horizonMonths: termMonths,
+            insuranceLastMonth: SIMULATION_HORIZON_MONTHS,
+        });
 
         const valuationFee =
             input.propertyType === 'HOUSE' ? offer.valuation_fee_house : offer.valuation_fee_flat;

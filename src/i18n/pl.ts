@@ -186,7 +186,7 @@ export const pl = {
             case 'BRIDGE_INSURANCE_EXCLUDED':
                 return 'Pominięto ubezpieczenie pomostowe (podwyższona marża do czasu wpisu hipoteki) — od 2022 r. bank zwraca je po wpisie.';
             case 'LIFETIME_INDEX_HELD_CONSTANT':
-                return `Koszt do końca kredytu liczony przy dzisiejszym POLSTR 1M (${pct(a.polstr)}) + marży banku — przyszłe stopy mogą się różnić.`;
+                return `Koszt do końca kredytu liczony przy dzisiejszym POLSTR 1M (${pct(a.polstr)}) + marży banku, a ubezpieczenia — po obu stronach — tylko przez pierwsze 5 lat. Przyszłe stopy mogą się różnić.`;
         }
     },
     offers: {
@@ -237,7 +237,9 @@ export const pl = {
                 case 'FIXED_TO_VARIABLE_NOT_ALLOWED':
                     return 'reguła KNF — brak możliwości przejścia ze stałej stopy na zmienną';
                 case 'LTV_OUT_OF_RANGE':
-                    return `LTV ${pct(r.ltv, 1)} poza zakresem oferty (max ${pct(r.maxLtv, 0)})`;
+                    return r.minLtv > 0
+                        ? `wariant dla LTV ${pct(r.minLtv, 0)}–${pct(r.maxLtv, 0)}, a Twoje LTV to ${pct(r.ltv, 1)}`
+                        : `LTV ${pct(r.ltv, 1)} powyżej limitu oferty (${pct(r.maxLtv, 0)})`;
                 case 'BORROWER_AGE_LIMIT':
                     return `limit wieku kredytobiorcy (${r.maxAge} lat na koniec kredytu)`;
                 case 'LOAN_AMOUNT_OUT_OF_RANGE':
