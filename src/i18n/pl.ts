@@ -88,6 +88,7 @@ export const pl = {
             FILE_TOO_LARGE: 'Plik jest za duży (maksymalnie 6 MB).',
             RATE_LIMITED: 'Przekroczono limit analiz zrzutów. Spróbuj ponownie za godzinę lub wpisz dane ręcznie.',
             TIMEOUT: 'Przekroczono czas analizy obrazu. Spróbuj wgrać mniejszy zrzut ekranu.',
+            MODEL_BUSY: 'Usługa rozpoznawania obrazu jest chwilowo przeciążona. Spróbuj ponownie za minutę lub wpisz dane ręcznie.',
             ANALYSIS_FAILED: 'Nie udało się przeanalizować obrazu. Wpisz dane ręcznie.',
         } satisfies Record<ScreenshotErrorCode, string>,
         genericError: 'Nie udało się odczytać zrzutu.',

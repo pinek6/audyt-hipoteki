@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI, Type } from '@google/genai';
+import { ApiError, GoogleGenAI, Type } from '@google/genai';
 import { RATE_LIMITS, consumeRateLimit } from '@/lib/security';
 import { parseScreenshotExtraction } from '@/lib/validation';
 import { SUPPORTED_BANKS } from '@/lib/banks';
@@ -11,6 +11,28 @@ const GEMINI_TIMEOUT_MS = 18_000;
 const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']);
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
+/** Optional second model used when the primary one stays overloaded. */
+const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL;
+const RETRY_DELAY_MS = 1_000;
+
+const RESPONSE_SCHEMA = {
+    type: Type.OBJECT,
+    properties: {
+        currentBank: { type: Type.STRING, nullable: true },
+        remainingPrincipal: { type: Type.NUMBER, nullable: true },
+        remainingMonths: { type: Type.INTEGER, nullable: true },
+        currentInterestRatePct: { type: Type.NUMBER, nullable: true },
+        currentRateType: { type: Type.STRING, enum: ['FIXED', 'VARIABLE'], nullable: true },
+        fixedRateEndDate: { type: Type.STRING, nullable: true },
+        currentMonthlyInsurance: { type: Type.NUMBER, nullable: true },
+        hasGovernmentSubsidies: { type: Type.BOOLEAN, nullable: true },
+        confidenceNote: {
+            type: Type.STRING,
+            description: 'Short summary in Polish of what was read from the screenshot',
+        },
+    },
+    required: ['confidenceNote'],
+};
 
 export type ScreenshotErrorCode =
     | 'MISSING_API_KEY'
@@ -19,10 +41,27 @@ export type ScreenshotErrorCode =
     | 'FILE_TOO_LARGE'
     | 'RATE_LIMITED'
     | 'TIMEOUT'
+    | 'MODEL_BUSY'
     | 'ANALYSIS_FAILED';
 
 function errorResponse(error: ScreenshotErrorCode, status: number) {
     return NextResponse.json({ success: false, error }, { status });
+}
+
+/** 429 (quota spike) and 5xx (model overloaded) from Gemini are worth retrying. */
+function isTransientGeminiError(err: unknown): boolean {
+    return err instanceof ApiError && (err.status === 429 || err.status >= 500);
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason);
+        const timer = setTimeout(resolve, ms);
+        signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+        }, { once: true });
+    });
 }
 
 function buildPrompt(today: Date): string {
@@ -72,8 +111,7 @@ export async function POST(req: NextRequest) {
 
     try {
         const ai = new GoogleGenAI({ apiKey });
-        const response = await ai.models.generateContent({
-            model: GEMINI_MODEL,
+        const request = {
             contents: [buildPrompt(new Date()), { inlineData: { data: base64Image, mimeType: file.type } }],
             config: {
                 temperature: 0.1,
@@ -81,26 +119,28 @@ export async function POST(req: NextRequest) {
                 thinkingConfig: { thinkingBudget: 0 },
                 abortSignal: controller.signal,
                 responseMimeType: 'application/json',
-                responseSchema: {
-                    type: Type.OBJECT,
-                    properties: {
-                        currentBank: { type: Type.STRING, nullable: true },
-                        remainingPrincipal: { type: Type.NUMBER, nullable: true },
-                        remainingMonths: { type: Type.INTEGER, nullable: true },
-                        currentInterestRatePct: { type: Type.NUMBER, nullable: true },
-                        currentRateType: { type: Type.STRING, enum: ['FIXED', 'VARIABLE'], nullable: true },
-                        fixedRateEndDate: { type: Type.STRING, nullable: true },
-                        currentMonthlyInsurance: { type: Type.NUMBER, nullable: true },
-                        hasGovernmentSubsidies: { type: Type.BOOLEAN, nullable: true },
-                        confidenceNote: {
-                            type: Type.STRING,
-                            description: 'Short summary in Polish of what was read from the screenshot',
-                        },
-                    },
-                    required: ['confidenceNote'],
-                },
+                responseSchema: RESPONSE_SCHEMA,
             },
-        });
+        };
+
+        // Model overload (503) and quota spikes (429) are usually transient: retry the primary model
+        // once, then fall back to GEMINI_FALLBACK_MODEL if configured.
+        const attempts = [GEMINI_MODEL, GEMINI_MODEL, GEMINI_FALLBACK_MODEL].filter(
+            (model): model is string => Boolean(model)
+        );
+        let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+        for (const [i, model] of attempts.entries()) {
+            try {
+                response = await ai.models.generateContent({ model, ...request });
+                break;
+            } catch (err) {
+                const isLastAttempt = i === attempts.length - 1;
+                if (!isTransientGeminiError(err) || isLastAttempt) throw err;
+                console.warn(`Gemini ${model} unavailable (attempt ${i + 1}), retrying:`, (err as Error).message);
+                await sleep(RETRY_DELAY_MS * (i + 1), controller.signal);
+            }
+        }
+        if (!response) return errorResponse('ANALYSIS_FAILED', 500);
 
         let raw: unknown;
         try {
@@ -120,6 +160,7 @@ export async function POST(req: NextRequest) {
     } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return errorResponse('TIMEOUT', 504);
         console.error('Screenshot analysis failed:', err instanceof Error ? err.message : err);
+        if (isTransientGeminiError(err)) return errorResponse('MODEL_BUSY', 503);
         return errorResponse('ANALYSIS_FAILED', 500);
     } finally {
         clearTimeout(timeoutId);
