@@ -121,6 +121,13 @@ export function MonitoringCard({ monthsUntilFixedEnds, onSubmit }: MonitoringCar
                             />
                             {t.consentText}
                         </label>
+                        <p className="text-[11px] text-slate-500">
+                            {pl.privacyNotice}
+                            <a href="/polityka-prywatnosci" target="_blank" className="underline">
+                                {pl.footerLinks.privacy}
+                            </a>
+                            .
+                        </p>
 
                         {error && (
                             <p className="rounded-lg bg-red-50 p-3 text-xs text-red-700" role="alert">

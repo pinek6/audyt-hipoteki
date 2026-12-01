@@ -171,7 +171,9 @@ export async function unlockAuditWithPromoCode(rawRequest: unknown): Promise<Act
 export async function submitPartnerLead(rawRequest: unknown): Promise<ActionResult<null>> {
     const parsed = partnerLeadSchema.safeParse(rawRequest);
     if (!parsed.success) {
-        const consentMissing = parsed.error.issues.some((issue) => issue.path[0] === 'consentGiven');
+        const consentMissing = parsed.error.issues.some(
+            (issue) => issue.path[0] === 'consentGiven' || issue.path[0] === 'phoneConsentGiven'
+        );
         return { ok: false, error: consentMissing ? 'CONSENT_REQUIRED' : 'INVALID_INPUT' };
     }
     const lead = parsed.data;
@@ -189,7 +191,7 @@ export async function submitPartnerLead(rawRequest: unknown): Promise<ActionResu
         preferred_contact_time: lead.preferredContactTime ?? null,
         // Evidence of consent: the exact wording shown to the user, its version and the timestamp.
         rodo_consent_timestamp: new Date().toISOString(),
-        consent_text: pl.leadModal.consentText,
+        consent_text: [pl.leadModal.consentText, pl.leadModal.phoneConsentText].join('\n'),
         consent_version: CONSENT_VERSION,
     });
 

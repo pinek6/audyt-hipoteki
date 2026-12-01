@@ -444,6 +444,8 @@ export function ReportDocument({ data }: { data: ReportData }) {
                         </Text>
                     ))}
                     <Text style={[s.callout, { marginTop: 6 }]}>{t.disclaimer}</Text>
+                    <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 4 }}>{pl.rankingInfo}</Text>
+                    <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 2 }}>{pl.ratesNotice}</Text>
                 </View>
 
                 <View style={s.footerRule} fixed />

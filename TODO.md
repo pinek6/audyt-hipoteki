@@ -57,9 +57,56 @@ re-check, so this should ship within a month of going live.
 - [ ] Check `gemini-3.5-flash-lite` accuracy on real bank screenshots (it is the fallback model)
 - [ ] Optional: client-side Tesseract.js fallback when Gemini is unavailable
 
-## Business / legal
-- [ ] Legal review: partner-lead hand-off vs. credit intermediation rules (ustawa o kredycie hipotecznym)
-- [ ] Payment for the full report (currently a beta promo code via `PROMO_CODES`)
+## ⚖️ Legal compliance plan (review with a lawyer before public launch)
+Done in code (v1.5): no "rekomendacja"/"niezależny"/"KNF" wording, ranking transparency note, "rates are not
+RRSO/not an offer" note, draft terms (/regulamin) and privacy policy (/polityka-prywatnosci), layered privacy
+notices at forms, separate phone-contact consent for leads, AI-processing notice at upload, retention job.
+
+### Blockers (before sharing the link publicly)
+- [ ] **Gemini paid tier** — the Gemini API terms allow only Paid Services when serving users in the
+      EEA/CH/UK, and on the free tier Google may use submitted content. Enable billing (Cloud project with an
+      active billing account) — the privacy policy already says "płatny interfejs API".
+- [ ] **Operator identity**: register a business (JDG / sp. z o.o.) and fill NEXT_PUBLIC_OPERATOR_* in Vercel —
+      the terms and privacy policy show "[uzupełnij]" placeholders until then.
+- [ ] **Run migration v1.5** and enable pg_cron so the retention promised in the privacy policy is enforced.
+- [ ] **Lawyer review** of /regulamin and /polityka-prywatnosci (drafts, versioned in src/lib/legal.ts).
+
+### Credit law (ustawa o kredycie hipotecznym, Dz.U. 2025 poz. 720)
+- [ ] **Lead hand-off for a fee is the main risk**: intermediation = presenting/offering mortgage contracts to
+      consumers for remuneration; it requires a KNF licence and register entry. Options: (a) become an agent
+      of a licensed intermediary (agent entry filed by the intermediary), (b) flat-fee marketing deal with no
+      success fee, (c) keep leads off until decided. Get a written legal opinion first.
+- [ ] "Usługi doradcze" (personalised recommendations) are reserved for lenders, intermediaries and agents;
+      "doradca/doradztwo" and "niezależny doradca" are restricted terms. Keep wording to "ranking",
+      "wyliczenia", "wskazówki" (done) and re-check any new copy.
+- [ ] Mortgage advertising rules (art. 7–8: interest rate, RRSO, representative example). We show rates from
+      bank materials with a "not an offer / not RRSO" note; if we earn commissions our pages may count as
+      advertising — get an opinion; consider showing the bank's RRSO from its representative example.
+
+### Consumer / platform law
+- [ ] Ranking transparency (Omnibus — ustawa o prawach konsumenta art. 12a / UOKiK practice): main ranking
+      parameters disclosed (done); if anyone ever pays for visibility, label it as paid.
+- [ ] Paid report (39 zł): price shown before payment, invoice/receipt, digital-content rules (consent to
+      immediate delivery and loss of the 14-day withdrawal right), complaint procedure.
+- [ ] Unfair-practice risk (UOKiK): keep claims accurate — dated data sources, no promised savings.
+
+### Data protection (RODO) and e-mail/phone marketing (PKE)
+- [ ] Data-processing agreements with Supabase, Vercel and Google (Gemini paid tier); confirm transfer
+      mechanisms (SCC / EU-US DPF).
+- [ ] Agreement with the lead partner (separate controller; data-sharing terms, deletion on withdrawal).
+- [ ] Record of processing activities (art. 30) and a short DPIA screening (financial data + AI).
+- [ ] Data-subject requests: process for access/deletion by e-mail; consent withdrawal → delete lead/monitor.
+- [ ] Strażnik Stóp e-mails (PKE art. 398): double opt-in and one-click unsubscribe before sending anything.
+- [ ] Bankier.pl ranking data: check database/copyright terms before republishing extracted figures; prefer
+      banks' own documents (see "Offer data" section).
+
+### Other
+- [ ] AI Act: we do not assess creditworthiness (that would be high-risk) — keep it that way and keep the
+      AI-processing notice at upload.
+- [ ] Accessibility: assess whether the European Accessibility Act applies to this service.
+
+## Business
+- [ ] Payment for the full report (currently a beta promo code via `PROMO_CODES`) — see consumer-law items above
 - [x] Regular `bank_offers` updates + "Stan na: DD.MM.RRRR" date shown per offer (see docs/DATA_UPDATE.md, `npm run check:offers`)
 - [ ] Weekly: re-check mBank promo table; 7.12: PKO promo ends; 20.12: ING promo ends
 - [ ] Replace estimated life-insurance costs with official figures per bank (data_notes lists them)

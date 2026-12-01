@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runRefinanceAudit, BankOffer, UserLoanInput } from '../refinanceEngine';
 import { toAuditView } from '../auditView';
-import { parseScreenshotExtraction, rateMonitorSchema, userLoanInputSchema } from '../validation';
+import { parseScreenshotExtraction, partnerLeadSchema, rateMonitorSchema, userLoanInputSchema } from '../validation';
 import { validateOffers } from '../offers';
 
 const MOCK_OFFERS: BankOffer[] = [
@@ -503,5 +503,22 @@ describe('refinanceEngine - whole-term insurance window', () => {
         const tier = { ...MOCK_OFFERS[0], min_ltv: 0.8, max_ltv: 0.9 };
         const res = runRefinanceAudit(BASE_INPUT, [tier]);
         expect(res.rejections[0].reason).toMatchObject({ code: 'LTV_OUT_OF_RANGE', minLtv: 0.8, maxLtv: 0.9 });
+    });
+});
+
+describe('validation - partner lead consents', () => {
+    const lead = {
+        auditId: '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e',
+        accessToken: 'x'.repeat(43),
+        userName: 'Jan',
+        userPhone: '500 600 700',
+        consentGiven: true,
+        phoneConsentGiven: true,
+    };
+
+    it('requires both the data-transfer and the phone-contact consent', () => {
+        expect(partnerLeadSchema.safeParse(lead).success).toBe(true);
+        expect(partnerLeadSchema.safeParse({ ...lead, phoneConsentGiven: false }).success).toBe(false);
+        expect(partnerLeadSchema.safeParse({ ...lead, consentGiven: false }).success).toBe(false);
     });
 });

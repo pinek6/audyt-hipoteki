@@ -163,6 +163,11 @@ export function OfferList({ audit, children }: { audit: AuditView; children?: Re
                 </details>
             )}
 
+            <div className="space-y-1 border-t border-slate-100 pt-3 text-[11px] leading-snug text-slate-500">
+                <p>{pl.rankingInfo}</p>
+                <p>{pl.ratesNotice}</p>
+            </div>
+
             {children}
         </div>
     );

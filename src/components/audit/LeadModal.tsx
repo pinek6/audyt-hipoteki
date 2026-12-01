@@ -9,6 +9,7 @@ export interface LeadFormData {
     userPhone: string;
     preferredContactTime: string;
     consentGiven: boolean;
+    phoneConsentGiven: boolean;
 }
 
 interface LeadModalProps {
@@ -27,6 +28,7 @@ export function LeadModal({ onSubmit, onClose }: LeadModalProps) {
     const [userPhone, setUserPhone] = useState('');
     const [preferredContactTime, setPreferredContactTime] = useState(t.contactTimes[2]);
     const [consentGiven, setConsentGiven] = useState(false);
+    const [phoneConsentGiven, setPhoneConsentGiven] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [sent, setSent] = useState(false);
     const [isPending, setIsPending] = useState(false);
@@ -34,7 +36,7 @@ export function LeadModal({ onSubmit, onClose }: LeadModalProps) {
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
         setIsPending(true);
-        const failure = await onSubmit({ userName, userPhone, preferredContactTime, consentGiven });
+        const failure = await onSubmit({ userName, userPhone, preferredContactTime, consentGiven, phoneConsentGiven });
         setIsPending(false);
         setError(failure);
         if (!failure) {
@@ -96,6 +98,24 @@ export function LeadModal({ onSubmit, onClose }: LeadModalProps) {
                     />
                     {t.consentText}
                 </label>
+
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+                    <input
+                        type="checkbox"
+                        required
+                        checked={phoneConsentGiven}
+                        onChange={(e) => setPhoneConsentGiven(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300"
+                    />
+                    {t.phoneConsentText}
+                </label>
+                <p className="text-[11px] text-slate-500">
+                    {t.withdrawalNote} {pl.privacyNotice}
+                    <a href="/polityka-prywatnosci" target="_blank" className="underline">
+                        {pl.footerLinks.privacy}
+                    </a>
+                    .
+                </p>
 
                 {sent && (
                     <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">

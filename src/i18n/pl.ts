@@ -11,11 +11,12 @@ import type {
 import type { ActionErrorCode } from '@/app/actions/auditActions';
 import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
 import type { Recommendation } from '@/lib/report/recommendations';
+import { LEAD_PARTNER, OPERATOR } from '@/lib/legal';
 
 /** Bump whenever consentText changes, so stored consents can be traced to the exact wording. */
-export const CONSENT_VERSION = '2026-12-01';
+export const CONSENT_VERSION = '2026-12-01.2';
 /** Same rule for the monitoring consent text. */
-export const MONITOR_CONSENT_VERSION = '2026-12-01';
+export const MONITOR_CONSENT_VERSION = '2026-12-01.2';
 
 const pln = (value: number) => `${Math.round(value).toLocaleString('pl-PL')} zł`;
 const pct = (value: number, digits = 2) => `${(value * 100).toFixed(digits).replace('.', ',')}%`;
@@ -36,15 +37,17 @@ export const pl = {
     meta: {
         title: 'Audytor Refinansowania Hipoteki',
         description:
-            'Niezależny kalkulator opłacalności refinansowania kredytu hipotecznego w Polsce — koszty, ubezpieczenia, próg zwrotu.',
+            'Kalkulator opłacalności refinansowania kredytu hipotecznego w Polsce — koszty, ubezpieczenia, próg zwrotu.',
     },
     header: {
         title: 'Audytor Refinansowania AI',
-        tagline: 'Niezależna matematyka kredytowa • Zero telefonów od call center',
-        badge: 'Rynek PL • Reguły KNF',
+        tagline: 'Kalkulator opłacalności refinansowania kredytu hipotecznego',
+        badge: 'Narzędzie edukacyjne',
     },
     footer:
-        'Narzędzie ma charakter wyłącznie edukacyjno-analityczny i nie stanowi oferty w rozumieniu Kodeksu Cywilnego, doradztwa ani usługi pośrednictwa kredytowego w rozumieniu Ustawy o kredycie hipotecznym.',
+        'Narzędzie ma charakter wyłącznie edukacyjno-analityczny. Wyliczenia nie stanowią oferty w rozumieniu Kodeksu cywilnego, reklamy kredytu, usługi doradczej ani pośrednictwa kredytowego w rozumieniu ustawy o kredycie hipotecznym. Ostateczne warunki, w tym RRSO, określa bank.',
+    footerLinks: { terms: 'Regulamin', privacy: 'Polityka prywatności', contact: 'Kontakt' },
+    privacyNotice: 'Administratorem danych jest operator serwisu. Szczegóły, w tym Twoje prawa: ',
     form: {
         title: 'Parametry Twojego obecnego kredytu',
         basicsTitle: 'Podstawowe dane',
@@ -105,7 +108,7 @@ export const pl = {
         pasteSuffix: ') lub ',
         chooseFile: 'wybierz plik',
         documents: 'albo harmonogram spłat / umowę: PDF, TXT, CSV (do 4 MB)',
-        hint: 'Automatycznie uzupełnimy kapitał, oprocentowanie i raty • Plik nie jest zapisywany (RODO)',
+        hint: 'Plik analizuje model AI (Google Gemini) i nie jest zapisywany. Zasłoń imię, PESEL i numer rachunku.',
         defaultFeedback:
             'Dane zostały wczytane z dokumentu. Zweryfikuj pola obok (szczególnie wartość nieruchomości).',
         errors: {
@@ -201,7 +204,7 @@ export const pl = {
         locked: 'Nazwy banków ukryte',
         lockedDetails:
             'Nazwy banków, oprocentowanie i marże, raty, pełny rozkład kosztów, haczyki i notatki audytora oraz raport PDF — po odblokowaniu.',
-        rank: (n: number) => `#${n} REKOMENDACJA`,
+        rank: (n: number) => `#${n} W RANKINGU`,
         hiddenName: (n: number, rateType: OfferRateType) => `Bank #${n} (${pl.offers.rateTypeLabel(rateType)})`,
         rateTypeLabel: (rateType: OfferRateType) =>
             ({
@@ -320,14 +323,14 @@ export const pl = {
         emailPlaceholder: 'np. jan@example.com',
         threshold: 'Powiadom mnie, gdy zysk netto w 5 lat przekroczy',
         consentText:
-            'Wyrażam zgodę na otrzymywanie na podany adres e-mail powiadomień o opłacalności refinansowania mojego kredytu (Strażnik Stóp). Zgodę mogę wycofać w każdej chwili.',
+            `Wyrażam zgodę na otrzymywanie od ${OPERATOR.name} na podany adres e-mail powiadomień o opłacalności refinansowania mojego kredytu (Strażnik Stóp). Zgodę mogę wycofać w każdej chwili — linkiem w każdej wiadomości lub pisząc na ${OPERATOR.email}.`,
         submit: 'Włącz powiadomienia',
         submitting: 'Zapisuję...',
         success: (email: string) =>
             `Gotowe! Strażnik Stóp czuwa. Napiszemy na ${email}, gdy refinansowanie zacznie się opłacać.`,
         details: 'Pokaż szczegóły wyliczeń',
         detailsHint: 'Wykres, porównanie i oferty, które sprawdziliśmy',
-        expertLink: 'Chcesz negocjować obniżkę marży w obecnym banku? Porozmawiaj z ekspertem (0 zł)',
+        expertLink: 'Chcesz negocjować obniżkę marży w obecnym banku? Poproś o kontakt pośrednika kredytowego (0 zł)',
     },
     report: {
         download: 'Pobierz raport PDF',
@@ -345,7 +348,7 @@ export const pl = {
             chart: 'Zysk ze zmiany banku narastająco (5 lat)',
             offers: 'Najlepiej dopasowane oferty',
             switchingCost: 'Jednorazowy koszt zmiany banku',
-            recommendations: 'Rekomendacje i kolejne kroki',
+            recommendations: 'Wskazówki i kolejne kroki',
             documents: 'Dokumenty, które warto przygotować',
             assumptions: 'Założenia i zastrzeżenia',
         },
@@ -434,6 +437,10 @@ export const pl = {
         submit: 'Wyślij',
         thanks: 'Dziękujemy! Twoja oferta pomoże nam poprawić dane.',
     },
+    rankingInfo:
+        'Jak powstaje ranking: kolejność ustala wyłącznie wyliczony zysk netto w 5 lat (przy zbliżonym wyniku — koszt do końca kredytu). Banki nie płacą za pozycję. Porównujemy wybrane oferty głównych banków, nie cały rynek.',
+    ratesNotice:
+        'Stawki pochodzą z materiałów banków i zestawień rynkowych. Nie są ofertą ani reklamą kredytu — wiążące warunki i RRSO podaje bank w formularzu informacyjnym.',
     stale: 'Zmieniłeś dane — wynik dotyczy poprzednich parametrów.',
     recalculate: 'Przelicz ponownie',
     howItWorks: [
@@ -442,27 +449,27 @@ export const pl = {
         { title: 'Zobacz werdykt', body: 'Zysk netto w 5 lat, próg zwrotu i wykres porównawczy.' },
     ],
     unlock: {
-        title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów, listę haczyków i raport PDF z rekomendacjami',
+        title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów, listę haczyków i raport PDF ze wskazówkami',
         betaHint: 'Wersja beta dla testów: wpisz kod START, aby odblokować raport za 0 zł (docelowo 39 zł).',
         placeholder: 'Wpisz kod np. START',
         button: 'Odblokuj raport',
         success: 'Raport odblokowany!',
     },
     lead: {
-        cta: 'Przekaż moje wyliczenia do 1 zweryfikowanego eksperta (0 zł, bez spamu)',
+        cta: 'Poproś o kontakt licencjonowanego pośrednika kredytowego (0 zł)',
     },
     leadModal: {
-        title: 'Przekazanie audytu do eksperta kredytowego',
-        intro: 'Ekspert otrzyma Twoje gotowe wyliczenia i sprawdzi zdolność pod wybrany wariant. Zero przekazywania numeru do call center.',
+        title: 'Kontakt z pośrednikiem kredytowym',
+        intro: `Twoje wyliczenia otrzyma ${LEAD_PARTNER.name} — pośrednik kredytu hipotecznego wpisany do rejestru KNF (${LEAD_PARTNER.knfRegistryNo}). Sprawdzi zdolność kredytową i oferty banków. Twoje dane nie trafią do innych podmiotów.`,
         name: 'Imię',
         phone: 'Numer telefonu',
         phonePlaceholder: 'np. 500 600 700',
         contactTime: 'Preferowana godzina kontaktu',
         contactTimes: ['09:00 - 12:00', '12:00 - 16:00', '16:00 - 19:00', 'Dowolna pora'],
-        consentText:
-            'Wyrażam zgodę na przekazanie parametrów mojego audytu oraz numeru telefonu do jednego zweryfikowanego pośrednika kredytowego w celu przygotowania oferty refinansowania.',
-        success:
-            'Twoje wyliczenia zostały przekazane do zweryfikowanego eksperta. Skontaktuje się z Tobą w wybranym czasie.',
+        consentText: `Wyrażam zgodę na przekazanie mojego imienia, numeru telefonu i parametrów audytu do ${LEAD_PARTNER.name} w celu przygotowania propozycji refinansowania kredytu.`,
+        phoneConsentText: `Wyrażam zgodę na kontakt telefoniczny ze strony ${LEAD_PARTNER.name} w tej sprawie.`,
+        withdrawalNote: `Zgody są dobrowolne i możesz je wycofać w każdej chwili, pisząc na ${OPERATOR.email}.`,
+        success: 'Twoje wyliczenia zostały przekazane pośrednikowi. Skontaktuje się z Tobą w wybranym czasie.',
         cancel: 'Anuluj',
         submit: 'Wyślij zapytanie',
     },

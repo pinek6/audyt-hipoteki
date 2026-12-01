@@ -55,6 +55,8 @@ export const partnerLeadSchema = z.object({
     userEmail: z.email().max(200).optional(),
     preferredContactTime: z.string().trim().max(40).optional(),
     consentGiven: z.literal(true),
+    /** Separate consent for phone contact (Prawo komunikacji elektronicznej, art. 398). */
+    phoneConsentGiven: z.literal(true),
 });
 
 export const offerFeedbackSchema = z.object({
