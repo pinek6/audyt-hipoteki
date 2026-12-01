@@ -117,6 +117,16 @@ export interface OfferSimulation {
     goldenMiddleTotalInterestSaved: number;
     notesForUser: string | null;
     warnings: OfferWarning[];
+    /** Month 0 holds the switching cost; months 1-60 the simulated schedule. */
+    schedule: MonthlyPoint[];
+}
+
+export interface MonthlyPoint {
+    month: number;
+    /** Installment + insurance + fees paid in that month. */
+    payment: number;
+    /** Interest + insurance + fees (+ switching cost for an offer) accumulated up to that month. */
+    cumulativeCost: number;
 }
 
 export interface AuditResult {
@@ -124,6 +134,8 @@ export interface AuditResult {
     currentFirstMonthInstallment: number;
     currentFirstMonthTotalOutflow: number;
     currentTotalInterestAndFees5Y: number;
+    /** Month 0 = nothing spent yet; months 1-60 the current loan's simulated schedule. */
+    currentSchedule: MonthlyPoint[];
     monthsUntilFixedEnds: number | null;
     verdict: Verdict;
     auditScore: number; // 1.0 - 10.0
@@ -143,6 +155,10 @@ export const MIN_REFINANCE_TERM_MONTHS = 12;
 const SIMULATION_HORIZON_MONTHS = 60;
 /** "Ending soon" threshold used by the UI to highlight the fixed-rate reset. */
 export const FIXED_RATE_ENDING_SOON_MONTHS = 6;
+
+function roundToCents(value: number): number {
+    return Math.round(value * 100) / 100;
+}
 
 function calcEqualInstallment(principal: number, annualRate: number, months: number): number {
     if (months <= 0 || principal <= 0) return 0;
@@ -193,7 +209,9 @@ function simulate5YearSchedule(params: {
     let totalInsuranceAndFees = 0;
     let firstMonthInstallment = 0;
     let firstMonthFees = 0;
-    const monthlyOutflows: number[] = [];
+    /** Interest + insurance + fees per month: money that is lost, unlike principal repayment. */
+    const monthlyCosts: number[] = [];
+    const schedule: MonthlyPoint[] = [];
 
     for (let m = 1; m <= horizon; m++) {
         // Rate reset once the current fixed-rate period ends.
@@ -233,8 +251,6 @@ function simulate5YearSchedule(params: {
             monthlyFees += params.accountMonthlyFee;
         }
 
-        monthlyOutflows.push(installment + monthlyFees);
-
         if (m === 1) {
             firstMonthInstallment = installment;
             firstMonthFees = monthlyFees;
@@ -242,6 +258,12 @@ function simulate5YearSchedule(params: {
 
         totalInterest += interest;
         totalInsuranceAndFees += monthlyFees;
+        monthlyCosts.push(interest + monthlyFees);
+        schedule.push({
+            month: m,
+            payment: roundToCents(installment + monthlyFees),
+            cumulativeCost: roundToCents(totalInterest + totalInsuranceAndFees),
+        });
         balance = Math.max(0, balance - principalPart);
     }
 
@@ -249,7 +271,8 @@ function simulate5YearSchedule(params: {
         firstMonthInstallment,
         firstMonthFees,
         totalInterestAndFees5Y: totalInterest + totalInsuranceAndFees,
-        monthlyOutflows,
+        monthlyCosts,
+        schedule,
     };
 }
 
@@ -426,6 +449,7 @@ export function runRefinanceAudit(
         currentFirstMonthInstallment: currentSim.firstMonthInstallment,
         currentFirstMonthTotalOutflow: currentSim.firstMonthInstallment + currentSim.firstMonthFees,
         currentTotalInterestAndFees5Y: currentSim.totalInterestAndFees5Y,
+        currentSchedule: [{ month: 0, payment: 0, cumulativeCost: 0 }, ...currentSim.schedule],
         monthsUntilFixedEnds,
     };
 
@@ -492,21 +516,31 @@ export function runRefinanceAudit(
             const grossSavings5Y = currentSim.totalInterestAndFees5Y - newSim.totalInterestAndFees5Y;
             const netSavings5Y = grossSavings5Y - switchingCostTotal;
 
-            // Break-even month from cumulative monthly cash flows.
+            // Break-even: first month in which cumulative cost savings (interest + insurance + fees, i.e. the
+            // same basis as netSavings5Y) cover the switching cost. Principal repayment is not a cost, so a
+            // shorter term with a higher installment is not penalised.
+            const len = Math.min(currentSim.monthlyCosts.length, newSim.monthlyCosts.length);
             let breakEvenMonths: number | null = null;
-            if (switchingCostTotal <= 0 && monthlySavingFirstMonth >= 0) {
+            if (switchingCostTotal <= 0 && len > 0 && currentSim.monthlyCosts[0] >= newSim.monthlyCosts[0]) {
                 breakEvenMonths = 0;
             } else {
-                let cumulativeCashflow = -switchingCostTotal;
-                const len = Math.min(currentSim.monthlyOutflows.length, newSim.monthlyOutflows.length);
+                let cumulativeSaving = -switchingCostTotal;
                 for (let m = 0; m < len; m++) {
-                    cumulativeCashflow += currentSim.monthlyOutflows[m] - newSim.monthlyOutflows[m];
-                    if (cumulativeCashflow >= 0) {
+                    cumulativeSaving += currentSim.monthlyCosts[m] - newSim.monthlyCosts[m];
+                    if (cumulativeSaving >= 0) {
                         breakEvenMonths = m + 1;
                         break;
                     }
                 }
             }
+
+            const schedule: MonthlyPoint[] = [
+                { month: 0, payment: 0, cumulativeCost: roundToCents(switchingCostTotal) },
+                ...newSim.schedule.map((p) => ({
+                    ...p,
+                    cumulativeCost: roundToCents(p.cumulativeCost + switchingCostTotal),
+                })),
+            ];
 
             const golden =
                 input.installmentType === 'EQUAL'
@@ -547,6 +581,7 @@ export function runRefinanceAudit(
                 goldenMiddleTotalInterestSaved: golden.totalInterestSaved,
                 notesForUser: offer.notes_for_user,
                 warnings,
+                schedule,
             };
         })
         .sort((a, b) => b.netSavings5Y - a.netSavings5Y);

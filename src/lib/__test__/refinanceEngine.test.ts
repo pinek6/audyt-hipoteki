@@ -294,3 +294,31 @@ describe('validation - lenient screenshot extraction', () => {
         expect(parseScreenshotExtraction('oops').data).toEqual({});
     });
 });
+
+describe('refinanceEngine - comparison chart schedule', () => {
+    const input: UserLoanInput = { ...BASE_INPUT, currentInterestRate: 0.062 };
+    const res = runRefinanceAudit(input, MOCK_OFFERS);
+
+    it('provides 61 points (month 0-60) for the current loan and every offer', () => {
+        expect(res.currentSchedule).toHaveLength(61);
+        for (const offer of res.rankedOffers) expect(offer.schedule).toHaveLength(61);
+        expect(res.currentSchedule[0].cumulativeCost).toBe(0);
+    });
+
+    it('starts each offer at its switching cost and ends at a gap equal to net savings', () => {
+        for (const offer of res.rankedOffers) {
+            expect(offer.schedule[0].cumulativeCost).toBeCloseTo(offer.switchingCostTotal, 1);
+            const gap = res.currentSchedule[60].cumulativeCost - offer.schedule[60].cumulativeCost;
+            expect(gap).toBeCloseTo(offer.netSavings5Y, 0);
+        }
+    });
+
+    it('puts the break-even month where the cost lines cross', () => {
+        for (const offer of res.rankedOffers) {
+            const be = offer.breakEvenMonths;
+            if (be === null || be === 0) continue;
+            expect(offer.schedule[be].cumulativeCost).toBeLessThanOrEqual(res.currentSchedule[be].cumulativeCost + 0.05);
+            expect(offer.schedule[be - 1].cumulativeCost).toBeGreaterThan(res.currentSchedule[be - 1].cumulativeCost);
+        }
+    });
+});

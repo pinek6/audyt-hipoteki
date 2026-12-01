@@ -16,7 +16,7 @@ export default function HomePage() {
                             <p className="text-xs text-slate-500">{pl.header.tagline}</p>
                         </div>
                     </div>
-                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+                    <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 sm:inline-block">
                         {pl.header.badge}
                     </span>
                 </div>
