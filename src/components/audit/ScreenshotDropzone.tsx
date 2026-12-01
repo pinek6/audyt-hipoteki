@@ -2,6 +2,7 @@
 
 import { ImagePlus, Loader2 } from 'lucide-react';
 import { pl } from '@/i18n/pl';
+import { UPLOAD_ACCEPT } from '@/lib/loanDocument';
 
 interface ScreenshotDropzoneProps {
     isParsing: boolean;
@@ -35,12 +36,13 @@ export function ScreenshotDropzone({ isParsing, feedback, onFile }: ScreenshotDr
                             {pl.screenshot.pasteSuffix}
                             <span className="text-emerald-700 underline">{pl.screenshot.chooseFile}</span>
                         </span>
+                        <span className="text-[11px] font-medium text-slate-600">{pl.screenshot.documents}</span>
                         <span className="text-[11px] text-slate-500">{pl.screenshot.hint}</span>
                     </>
                 )}
                 <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+                    accept={UPLOAD_ACCEPT}
                     className="hidden"
                     disabled={isParsing}
                     onChange={(e) => {

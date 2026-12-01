@@ -83,5 +83,6 @@ export function applyScreenshotExtraction(values: LoanFormValues, d: ScreenshotE
     if (typeof d.hasGovernmentSubsidies === 'boolean') next.hasGovernmentSubsidies = d.hasGovernmentSubsidies;
     if (typeof d.currentMarginPct === 'number') next.currentMarginPct = String(d.currentMarginPct).replace('.', ',');
     if (d.currentReferenceIndex) next.currentReferenceIndex = d.currentReferenceIndex;
+    if (d.installmentType) next.installmentType = d.installmentType;
     return next;
 }

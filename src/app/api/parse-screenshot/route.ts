@@ -3,6 +3,16 @@ import { ApiError, GoogleGenAI, Type } from '@google/genai';
 import { RATE_LIMITS, consumeRateLimit } from '@/lib/security';
 import { parseScreenshotExtraction } from '@/lib/validation';
 import { SUPPORTED_BANKS } from '@/lib/banks';
+import {
+    MAX_UPLOAD_BYTES,
+    analyzeSchedule,
+    analyzeScheduleExcerpt,
+    classifyUpload,
+    decodeText,
+    parseScheduleText,
+    type ScheduleFacts,
+} from '@/lib/loanDocument';
+import { scheduleRowsSchema } from '@/lib/validation';
 
 // Vercel function time limit for this route (seconds).
 export const maxDuration = 30;
@@ -11,8 +21,6 @@ export const maxDuration = 30;
 const GEMINI_TOTAL_TIMEOUT_MS = 24_000;
 /** Time given to a non-final attempt before moving on (a hanging model should not eat the budget). */
 const GEMINI_ATTEMPT_TIMEOUT_MS = 9_000;
-const MAX_FILE_BYTES = 6 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']);
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
 /** Optional second model used when the primary one stays overloaded. */
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL;
@@ -31,9 +39,27 @@ const RESPONSE_SCHEMA = {
         hasGovernmentSubsidies: { type: Type.BOOLEAN, nullable: true },
         currentMarginPct: { type: Type.NUMBER, nullable: true },
         currentReferenceIndex: { type: Type.STRING, enum: ['WIBOR_1M', 'WIBOR_3M', 'WIBOR_6M', 'POLSTR_1M'], nullable: true },
+        installmentType: { type: Type.STRING, enum: ['EQUAL', 'DECREASING'], nullable: true },
+        finalInstallmentDate: { type: Type.STRING, nullable: true, description: 'Date of the last installment, YYYY-MM-DD' },
+        scheduleRowsNearToday: {
+            type: Type.ARRAY,
+            nullable: true,
+            description: 'Only for repayment schedules: the 3 installment rows before today and the 3 after, transcribed exactly',
+            items: {
+                type: Type.OBJECT,
+                properties: {
+                    date: { type: Type.STRING, description: 'YYYY-MM-DD' },
+                    installment: { type: Type.NUMBER, nullable: true },
+                    principal: { type: Type.NUMBER, nullable: true },
+                    interest: { type: Type.NUMBER, nullable: true },
+                    balance: { type: Type.NUMBER, nullable: true },
+                },
+                required: ['date'],
+            },
+        },
         confidenceNote: {
             type: Type.STRING,
-            description: 'Short summary in Polish of what was read from the screenshot',
+            description: 'Short summary in Polish of what was read from the document',
         },
     },
     required: ['confidenceNote'],
@@ -76,10 +102,16 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 function buildPrompt(today: Date): string {
     const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const todayIso = today.toISOString().slice(0, 10);
     return `
-You are an expert at reading screenshots from Polish mobile/online banking apps (PKO BP / iPKO, Bank Millennium, mBank, ING, Pekao SA, Santander, VeloBank, BNP Paribas, Alior) and bank letters about mortgages.
+You are an expert at reading Polish mortgage documents: screenshots from banking apps (PKO BP / iPKO, Bank Millennium, mBank, ING, Pekao SA, Santander/Erste, VeloBank, BNP Paribas, Alior), bank letters, loan agreements and repayment schedules ("harmonogram spłat") as PDF or text/CSV exports.
 
-Extract the parameters of the user's current mortgage from the attached image.
+Today is ${todayIso}. Extract the parameters of the user's current mortgage from the attached document.
+If it is a repayment schedule (a table of installments with dates, principal, interest and balance):
+- copy the 3 installment rows dated just before today and the 3 just after into "scheduleRowsNearToday", exactly as written (date as YYYY-MM-DD, amounts as plain numbers; "balance" = outstanding balance after that installment);
+- "finalInstallmentDate" = the date of the very last installment in the schedule (YYYY-MM-DD);
+- the remaining principal, number of installments and installment type are computed from these, so copy the numbers exactly rather than calculating;
+- "currentInterestRatePct" = the interest rate of the upcoming installment.
 Critical rules:
 1. "remainingPrincipal": remaining principal to repay in PLN (plain number, e.g. 426101.50).
 2. "currentInterestRatePct": current nominal interest rate in percent (e.g. for "8,03%" return 8.03).
@@ -90,8 +122,9 @@ Critical rules:
 7. "currentMonthlyInsurance": monthly insurance cost in PLN, or null.
 8. "hasGovernmentSubsidies": true if the image mentions "Bezpieczny Kredyt 2%", "BK2%", "dopłaty rządowe" or "RKM".
 9. "currentMarginPct": the bank margin in percent if shown (e.g. "marża 1,99%" -> 1.99), otherwise null. "currentReferenceIndex": "WIBOR_1M", "WIBOR_3M", "WIBOR_6M" or "POLSTR_1M" if the reference rate is shown, otherwise null.
-10. Ignore personal data (names, account numbers, addresses, PESEL). Never guess missing values — return null.
-11. "confidenceNote": one or two sentences IN POLISH telling the user what was read from the screenshot and what they should still verify.
+10. "installmentType": "EQUAL" (raty równe) or "DECREASING" (raty malejące) if it can be determined, otherwise null.
+11. Ignore personal data (names, account numbers, addresses, PESEL). Never guess missing values — return null.
+12. "confidenceNote": one or two sentences IN POLISH telling the user what was read from the document and what they should still verify.
 `;
 }
 
@@ -111,11 +144,27 @@ export async function POST(req: NextRequest) {
     }
 
     if (!file) return errorResponse('NO_FILE', 400);
-    if (!ALLOWED_MIME_TYPES.has(file.type)) return errorResponse('UNSUPPORTED_FILE_TYPE', 400);
-    if (file.size > MAX_FILE_BYTES) return errorResponse('FILE_TOO_LARGE', 400);
+    const kind = classifyUpload(file.name, file.type);
+    if (!kind) return errorResponse('UNSUPPORTED_FILE_TYPE', 400);
+    if (file.size > MAX_UPLOAD_BYTES) return errorResponse('FILE_TOO_LARGE', 400);
 
-    // The image is processed in memory only and never persisted (GDPR).
-    const base64Image = Buffer.from(await file.arrayBuffer()).toString('base64');
+    // The file is processed in memory only and never persisted (GDPR).
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const text = kind === 'text' ? decodeText(bytes) : '';
+    const localRows = kind === 'text' ? parseScheduleText(text) : null;
+    const localFacts: ScheduleFacts | null = localRows ? analyzeSchedule(localRows, todayIso) : null;
+    // With a locally parsed schedule the model only needs the header area (bank, rate, margin).
+    const textForModel = localFacts ? text.split(/\r?\n/).slice(0, 40).join('\n') : text;
+    const documentPart =
+        kind === 'text'
+            ? `Document text (${file.name})${localFacts ? ' — first lines only' : ''}:\n"""\n${textForModel}\n"""`
+            : {
+                  inlineData: {
+                      data: Buffer.from(bytes).toString('base64'),
+                      mimeType: kind === 'pdf' ? 'application/pdf' : file.type,
+                  },
+              };
 
     const deadline = new AbortController();
     const deadlineId = setTimeout(() => deadline.abort(), GEMINI_TOTAL_TIMEOUT_MS);
@@ -123,7 +172,7 @@ export async function POST(req: NextRequest) {
 
     try {
         const ai = new GoogleGenAI({ apiKey });
-        const contents = [buildPrompt(new Date()), { inlineData: { data: base64Image, mimeType: file.type } }];
+        const contents = [buildPrompt(new Date()), documentPart];
 
         // Overload (503), quota spikes (429) and hanging requests are usually transient. With a fallback
         // model configured: primary once (short timeout), then the fallback with the remaining time.
@@ -172,6 +221,19 @@ export async function POST(req: NextRequest) {
         }
 
         const { data, droppedFields } = parseScreenshotExtraction(raw);
+
+        // Schedules: counting and arithmetic are done in code (models miscount long tables) — from the
+        // locally parsed text export, or from the rows around today that the model copied from a PDF.
+        const rawObj = (raw ?? {}) as { scheduleRowsNearToday?: unknown; finalInstallmentDate?: unknown };
+        const nearRows = scheduleRowsSchema.safeParse(rawObj.scheduleRowsNearToday ?? []);
+        const finalDate = typeof rawObj.finalInstallmentDate === 'string' ? rawObj.finalInstallmentDate : null;
+        const facts =
+            localFacts ?? (nearRows.success ? analyzeScheduleExcerpt(nearRows.data, finalDate, todayIso) : null);
+        if (facts) {
+            data.remainingMonths = facts.remainingMonths;
+            if (facts.remainingPrincipal !== null) data.remainingPrincipal = facts.remainingPrincipal;
+            if (facts.installmentType) data.installmentType = facts.installmentType;
+        }
         if (droppedFields.length > 0) {
             console.warn('Screenshot extraction dropped invalid fields:', droppedFields.join(', '));
         }

@@ -92,6 +92,7 @@ export const screenshotExtractionSchema = z.object({
     hasGovernmentSubsidies: z.boolean().nullish(),
     currentMarginPct: z.number().min(0).max(6).nullish(),
     currentReferenceIndex: z.enum(REFERENCE_INDICES).nullish(),
+    installmentType: z.enum(['EQUAL', 'DECREASING']).nullish(),
     confidenceNote: z.string().max(1_000).nullish(),
 });
 
@@ -146,3 +147,22 @@ export const bankOfferRowSchema = z.object({
     valid_until: isoDate.nullable().optional(),
     verified_at: isoDate.nullable().optional(),
 });
+
+/** Rows of a repayment schedule as transcribed by the vision model (lenient: bad rows are dropped). */
+export const scheduleRowsSchema = z
+    .array(z.unknown())
+    .max(600)
+    .transform((rows) =>
+        rows.flatMap((row) => {
+            const parsed = z
+                .object({
+                    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+                    installment: z.number().nonnegative().nullish(),
+                    principal: z.number().nonnegative().nullish(),
+                    interest: z.number().nonnegative().nullish(),
+                    balance: z.number().nonnegative().nullish(),
+                })
+                .safeParse(row);
+            return parsed.success ? [parsed.data] : [];
+        })
+    );
