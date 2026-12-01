@@ -20,6 +20,7 @@ export interface BankOffer {
     life_ins_required_months: number;
     property_ins_monthly_pct: number;
     account_monthly_fee: number;
+    max_borrower_age_at_end?: number; // domyślnie 70 lub 75 lat
     requirements: {
         requires_eco_home?: boolean;
         requires_salary_transfer?: boolean;
@@ -36,6 +37,9 @@ export interface UserLoanInput {
     remainingMonths: number;
     currentInterestRate: number; // np. 0.0803 dla 8.03%
     currentRateType: 'FIXED' | 'VARIABLE';
+    fixedRateEndDate?: string; // opcjonalna data YYYY-MM-DD końca stałej stopy
+    hasGovernmentSubsidies?: boolean; // np. Bezpieczny Kredyt 2% / MdM
+    oldestBorrowerAge?: number; // wiek najstarszego kredytobiorcy
     installmentType: 'EQUAL' | 'DECREASING';
     currentEarlyRepaymentFeePct: number; // np. 0.00 lub 0.03
     currentMonthlyInsurance: number; // PLN/mies.
@@ -44,6 +48,7 @@ export interface UserLoanInput {
     isEcoHome: boolean;
     incomeSource: 'UOP' | 'JDG';
     monthlyNetIncome: number;
+    referenceDate?: string; // opcjonalna data bazowa do testów (domyślnie dziś)
 }
 
 export interface OfferSimulation {
@@ -52,6 +57,8 @@ export interface OfferSimulation {
     offerName: string;
     rateType: BankOffer['rate_type'];
     nominalRate: number;
+    referenceIndexAfter: string;
+    marginAfterFixed: number | null;
     firstMonthInstallment: number;
     firstMonthInsuranceAndFees: number;
     firstMonthTotalOutflow: number;
@@ -65,7 +72,7 @@ export interface OfferSimulation {
         firstYearLifeInsUpfront: number;
         cashbackBonus: number;
     };
-    breakEvenMonths: number | null;
+    breakEvenMonths: number | null; // 0 = zysk od 1. dnia, null = brak zwrotu w 60 mies.
     netSavings5Y: number;
     totalInterestAndFees5Y: number;
     goldenMiddleMonthsSaved: number;
@@ -79,7 +86,8 @@ export interface AuditResult {
     currentFirstMonthInstallment: number;
     currentFirstMonthTotalOutflow: number;
     currentTotalInterestAndFees5Y: number;
-    verdict: 'STRONGLY_RECOMMENDED' | 'WORTH_CONSIDERING' | 'NOT_WORTH_IT';
+    monthsUntilFixedEnds: number | null;
+    verdict: 'STRONGLY_RECOMMENDED' | 'WORTH_CONSIDERING' | 'NOT_WORTH_IT' | 'SUBSIDY_BLOCKED';
     verdictTitle: string;
     verdictExplanation: string;
     auditScore: number; // 1.0 - 10.0
@@ -89,6 +97,8 @@ export interface AuditResult {
 }
 
 const COURT_AND_PCC_FEE_PLN = 319; // 200 zł wpis + 100 zł wykreślenie + 19 zł PCC-3
+// Szacunkowa stopa rynkowa po wygaśnięciu obecnej stałej stopy (WIBOR 6M ~3.98% + średnia marża ~1.90%)
+const FALLBACK_POST_FIXED_RATE = 0.0588;
 
 function calcEqualInstallment(principal: number, annualRate: number, months: number): number {
     if (months <= 0 || principal <= 0) return 0;
@@ -97,33 +107,66 @@ function calcEqualInstallment(principal: number, annualRate: number, months: num
     return (principal * (r * Math.pow(1 + r, months))) / (Math.pow(1 + r, months) - 1);
 }
 
+function calcMonthsBetween(fromDateStr: string | undefined, toDateStr: string | undefined): number | null {
+    if (!toDateStr) return null;
+    const start = fromDateStr ? new Date(fromDateStr) : new Date();
+    const end = new Date(toDateStr);
+    if (Number.isNaN(end.getTime())) return null;
+    const diffMonths =
+        (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+    return Math.max(0, diffMonths);
+}
+
 function simulate5YearSchedule(params: {
     principal: number;
     months: number;
     annualRate: number;
+    rateChangeAfterMonth?: number | null;
+    postChangeAnnualRate?: number;
     installmentType: 'EQUAL' | 'DECREASING';
     monthlyFixedInsurance?: number;
+    lifeInsFirstYearPct?: number;
     lifeInsMonthlyPct?: number;
     lifeInsRequiredMonths?: number;
     propertyInsMonthlyPct?: number;
     accountMonthlyFee?: number;
 }) {
     const horizon = Math.min(60, params.months);
-    const r = params.annualRate / 12;
     let balance = params.principal;
-    const fixedEqualPmt =
+    let activeRate = params.annualRate;
+    let fixedEqualPmt =
         params.installmentType === 'EQUAL'
-            ? calcEqualInstallment(params.principal, params.annualRate, params.months)
+            ? calcEqualInstallment(params.principal, activeRate, params.months)
             : 0;
     const fixedPrincipalPart =
         params.installmentType === 'DECREASING' ? params.principal / params.months : 0;
+
+    // Jeśli składka za 1. rok została zapłacona z góry, składka miesięczna startuje od 13. miesiąca
+    const startMonthlyLifeInsFromMonth =
+        params.lifeInsFirstYearPct && params.lifeInsFirstYearPct > 0 ? 13 : 1;
 
     let totalInterest = 0;
     let totalInsuranceAndFees = 0;
     let firstMonthInstallment = 0;
     let firstMonthFees = 0;
+    const monthlyOutflows: number[] = [];
 
     for (let m = 1; m <= horizon; m++) {
+        // Zmiana oprocentowania po wygaśnięciu obecnego okresu stałego
+        if (
+            params.rateChangeAfterMonth !== null &&
+            params.rateChangeAfterMonth !== undefined &&
+            m === params.rateChangeAfterMonth + 1 &&
+            params.postChangeAnnualRate !== undefined
+        ) {
+            activeRate = params.postChangeAnnualRate;
+            const remainingTerm = params.months - m + 1;
+            if (params.installmentType === 'EQUAL') {
+                fixedEqualPmt = calcEqualInstallment(balance, activeRate, remainingTerm);
+            }
+        }
+
+        const r = activeRate / 12;
         const interest = balance * r;
         const principalPart =
             params.installmentType === 'EQUAL'
@@ -132,7 +175,11 @@ function simulate5YearSchedule(params: {
         const installment = interest + principalPart;
 
         let monthlyFees = params.monthlyFixedInsurance ?? 0;
-        if (params.lifeInsMonthlyPct && (!params.lifeInsRequiredMonths || m <= params.lifeInsRequiredMonths)) {
+        if (
+            params.lifeInsMonthlyPct &&
+            m >= startMonthlyLifeInsFromMonth &&
+            (!params.lifeInsRequiredMonths || m <= params.lifeInsRequiredMonths)
+        ) {
             monthlyFees += balance * params.lifeInsMonthlyPct;
         }
         if (params.propertyInsMonthlyPct) {
@@ -141,6 +188,9 @@ function simulate5YearSchedule(params: {
         if (params.accountMonthlyFee) {
             monthlyFees += params.accountMonthlyFee;
         }
+
+        const totalOutflowThisMonth = installment + monthlyFees;
+        monthlyOutflows.push(totalOutflowThisMonth);
 
         if (m === 1) {
             firstMonthInstallment = installment;
@@ -156,6 +206,7 @@ function simulate5YearSchedule(params: {
         firstMonthInstallment,
         firstMonthFees,
         totalInterestAndFees5Y: totalInterest + totalInsuranceAndFees,
+        monthlyOutflows,
     };
 }
 
@@ -171,7 +222,6 @@ function simulateGoldenMiddle(params: {
         return { monthsSaved: 0, totalInterestSaved: 0 };
     }
 
-    // Standardowy koszt odsetek do końca okresu
     let balStd = params.principal;
     let interestStd = 0;
     for (let m = 1; m <= params.months && balStd > 0.01; m++) {
@@ -181,7 +231,6 @@ function simulateGoldenMiddle(params: {
         balStd -= prin;
     }
 
-    // Harmonogram z nadpłatą różnicą do poziomu starej raty
     let balFast = params.principal;
     let interestFast = 0;
     let actualMonths = 0;
@@ -203,12 +252,19 @@ function simulateGoldenMiddle(params: {
 export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): AuditResult {
     const ltv = input.propertyValue > 0 ? input.remainingPrincipal / input.propertyValue : 1;
     const rejectedReasons: string[] = [];
+    const monthsUntilFixedEnds =
+        input.currentRateType === 'FIXED'
+            ? calcMonthsBetween(input.referenceDate, input.fixedRateEndDate)
+            : null;
 
-    // 1. Symulacja obecnego kredytu (baza odniesienia na 60 mies.)
+    // 1. Symulacja obecnego kredytu (z uwzględnieniem daty końca obecnej stałej stopy!)
     const currentSim = simulate5YearSchedule({
         principal: input.remainingPrincipal,
         months: input.remainingMonths,
         annualRate: input.currentInterestRate,
+        rateChangeAfterMonth:
+            monthsUntilFixedEnds !== null && monthsUntilFixedEnds < 60 ? monthsUntilFixedEnds : null,
+        postChangeAnnualRate: FALLBACK_POST_FIXED_RATE,
         installmentType: input.installmentType,
         monthlyFixedInsurance: input.currentMonthlyInsurance,
     });
@@ -216,7 +272,31 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
     const currentFirstMonthTotalOutflow =
         currentSim.firstMonthInstallment + currentSim.firstMonthFees;
 
-    // 2. Filtrowanie ofert (Reguły KNF + LTV + Kwalifikacja)
+    // Guardrail 0: Kredyt z dopłatami rządowymi (Bezpieczny Kredyt 2% / MdM)
+    if (input.hasGovernmentSubsidies) {
+        return {
+            ltv,
+            currentFirstMonthInstallment: currentSim.firstMonthInstallment,
+            currentFirstMonthTotalOutflow,
+            currentTotalInterestAndFees5Y: currentSim.totalInterestAndFees5Y,
+            monthsUntilFixedEnds,
+            verdict: 'SUBSIDY_BLOCKED',
+            verdictTitle: 'STOP — KREDYT Z DOPŁATAMI RZĄDOWYMI (NP. BK 2%)',
+            verdictExplanation:
+                'Przeniesienie kredytu objętego dopłatami rządowymi (Bezpieczny Kredyt 2% / MdM) do innego banku oznacza bezpowrotną utratę dopłat do rat. W 99% przypadków refinansowanie takiego kredytu jest skrajnie nieopłacalne — zamiast tego rozważ jego nadpłacanie (zgodnie z limitami z umowy).',
+            auditScore: 1.0,
+            bestOffer: null,
+            rankedOffers: [],
+            rejectedReasons: ['Zablokowano ze względu na aktywne dopłaty rządowe do rat.'],
+        };
+    }
+
+    // 2. Filtrowanie ofert (Reguły KNF + LTV + Wiek + Kwalifikacja)
+    const ageAtLoanEnd =
+        input.oldestBorrowerAge !== undefined
+            ? input.oldestBorrowerAge + Math.ceil(input.remainingMonths / 12)
+            : null;
+
     const eligibleOffers = offers.filter((offer) => {
         if (!offer.is_active) return false;
 
@@ -235,6 +315,14 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
             return false;
         }
 
+        const maxAgeLimit = offer.max_borrower_age_at_end ?? 75;
+        if (ageAtLoanEnd !== null && ageAtLoanEnd > maxAgeLimit) {
+            rejectedReasons.push(
+                `${offer.bank_name} (${offer.offer_name}): wiek na koniec okresu spłaty (${ageAtLoanEnd} lat) przekracza limit banku (${maxAgeLimit} lat) — wymagane skrócenie okresu.`
+            );
+            return false;
+        }
+
         if (
             input.remainingPrincipal < offer.min_loan_amount ||
             input.remainingPrincipal > offer.max_loan_amount
@@ -247,7 +335,7 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
 
         if (offer.requirements?.requires_eco_home && !input.isEcoHome) {
             rejectedReasons.push(
-                `${offer.bank_name} (${offer.offer_name}): wymaga domu/mieszkania energooszczędnego (EKO).`
+                `${offer.bank_name} (${offer.offer_name}): wymaga nieruchomości energooszczędnej (EKO).`
             );
             return false;
         }
@@ -273,6 +361,7 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
                 months: input.remainingMonths,
                 annualRate: offer.nominal_rate,
                 installmentType: input.installmentType,
+                lifeInsFirstYearPct: offer.life_ins_first_year_pct,
                 lifeInsMonthlyPct: offer.life_ins_monthly_pct,
                 lifeInsRequiredMonths: offer.life_ins_required_months,
                 propertyInsMonthlyPct: offer.property_ins_monthly_pct,
@@ -286,15 +375,14 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
             const firstYearLifeInsUpfront = input.remainingPrincipal * offer.life_ins_first_year_pct;
             const cashbackBonus = offer.cashback_bonus_pln;
 
-            const switchingCostTotal = Math.max(
-                0,
+            // Bez Math.max(0, ...) — nadwyżka premii cashback obniża koszt wejścia poniżej 0
+            const switchingCostTotal =
                 valuationFee +
                 COURT_AND_PCC_FEE_PLN +
                 newBankCommission +
                 oldBankExitFee +
                 firstYearLifeInsUpfront -
-                cashbackBonus
-            );
+                cashbackBonus;
 
             const firstMonthTotalOutflow = newSim.firstMonthInstallment + newSim.firstMonthFees;
             const monthlySavingFirstMonth = currentFirstMonthTotalOutflow - firstMonthTotalOutflow;
@@ -302,10 +390,21 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
             const grossSavings5Y = currentSim.totalInterestAndFees5Y - newSim.totalInterestAndFees5Y;
             const netSavings5Y = grossSavings5Y - switchingCostTotal;
 
-            const breakEvenMonths =
-                monthlySavingFirstMonth > 0
-                    ? Math.max(1, Math.ceil(switchingCostTotal / monthlySavingFirstMonth))
-                    : null;
+            // Iteracyjne wyznaczenie progu zwrotu (breakEvenMonths) ze skumulowanych przepływów
+            let breakEvenMonths: number | null = null;
+            if (switchingCostTotal <= 0 && monthlySavingFirstMonth >= 0) {
+                breakEvenMonths = 0; // Zysk od 1. dnia dzięki premii bankowej!
+            } else {
+                let cumulativeCashflow = -switchingCostTotal;
+                const len = Math.min(currentSim.monthlyOutflows.length, newSim.monthlyOutflows.length);
+                for (let m = 0; m < len; m++) {
+                    cumulativeCashflow += currentSim.monthlyOutflows[m] - newSim.monthlyOutflows[m];
+                    if (cumulativeCashflow >= 0) {
+                        breakEvenMonths = m + 1;
+                        break;
+                    }
+                }
+            }
 
             const golden = simulateGoldenMiddle({
                 principal: input.remainingPrincipal,
@@ -322,7 +421,7 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
             }
             if (offer.bank_name.toLowerCase() === input.currentBank.trim().toLowerCase()) {
                 warnings.push(
-                    'To oferta Twojego obecnego banku — standardowo refinansowanie wymaga przeniesienia do innego banku lub negocjacji aneksu.'
+                    'To oferta Twojego obecnego banku — refinansowanie wymaga przeniesienia do innego banku lub negocjacji aneksu.'
                 );
             }
 
@@ -332,6 +431,8 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
                 offerName: offer.offer_name,
                 rateType: offer.rate_type,
                 nominalRate: offer.nominal_rate,
+                referenceIndexAfter: offer.reference_index_after ?? 'POLSTR_1M',
+                marginAfterFixed: offer.margin_after_fixed,
                 firstMonthInstallment: newSim.firstMonthInstallment,
                 firstMonthInsuranceAndFees: newSim.firstMonthFees,
                 firstMonthTotalOutflow,
@@ -354,7 +455,6 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
                 warnings,
             };
         })
-        // Sortowanie po najwyższym ZYSKU NETTO W 5 LAT (a nie samej stopie nominalnej!)
         .sort((a, b) => b.netSavings5Y - a.netSavings5Y);
 
     const bestOffer = rankedOffers[0] ?? null;
@@ -367,15 +467,24 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
     let auditScore = 2.5;
 
     if (bestOffer) {
+        const endOfFixedNote =
+            monthsUntilFixedEnds !== null && monthsUntilFixedEnds <= 6
+                ? ` Uwaga: obecna stała stopa kończy Ci się za ${monthsUntilFixedEnds} mies. — symulacja uwzględnia przejście na stawkę rynkową po tym terminie.`
+                : '';
+
         if (bestOffer.netSavings5Y >= 15000 && (bestOffer.breakEvenMonths ?? 99) <= 12) {
             verdict = 'STRONGLY_RECOMMENDED';
             verdictTitle = 'ZDECYDOWANIE OPŁACA SIĘ REFINANSOWAĆ';
-            verdictExplanation = `Przeniesienie kredytu zwróci się już po ${bestOffer.breakEvenMonths} mies., a w ciągu 5 lat zostawi w Twojej kieszeni ok. ${Math.round(bestOffer.netSavings5Y).toLocaleString('pl-PL')} zł czystego zysku po odjęciu wszystkich kosztów.`;
+            const breakEvenText =
+                bestOffer.breakEvenMonths === 0
+                    ? 'już od 1. dnia (premia bankowa pokrywa koszty startu)'
+                    : `już po ${bestOffer.breakEvenMonths} mies.`;
+            verdictExplanation = `Przeniesienie kredytu zwróci się ${breakEvenText}, a w ciągu 5 lat zostawi w Twojej kieszeni ok. ${Math.round(bestOffer.netSavings5Y).toLocaleString('pl-PL')} zł czystego zysku po odjęciu wszystkich kosztów.${endOfFixedNote}`;
             auditScore = Math.min(9.9, Number((7.5 + bestOffer.netSavings5Y / 20000).toFixed(1)));
         } else if (bestOffer.netSavings5Y >= 4000 && (bestOffer.breakEvenMonths ?? 99) <= 24) {
             verdict = 'WORTH_CONSIDERING';
             verdictTitle = 'WARTO ROZWAŻYĆ REFINANSOWANIE';
-            verdictExplanation = `Zmiana przyniesie ok. ${Math.round(bestOffer.netSavings5Y).toLocaleString('pl-PL')} zł zysku netto w 5 lat (zwrot kosztów wejścia po ${bestOffer.breakEvenMonths} mies.). Dobry punkt wyjścia także do negocjacji z obecnym bankiem.`;
+            verdictExplanation = `Zmiana przyniesie ok. ${Math.round(bestOffer.netSavings5Y).toLocaleString('pl-PL')} zł zysku netto w 5 lat (zwrot kosztów wejścia po ${bestOffer.breakEvenMonths} mies.). Dobry punkt wyjścia także do negocjacji z obecnym bankiem.${endOfFixedNote}`;
             auditScore = Number((5.5 + bestOffer.netSavings5Y / 10000).toFixed(1));
         } else {
             auditScore = Math.max(1.5, Number((3.5 + bestOffer.netSavings5Y / 5000).toFixed(1)));
@@ -387,6 +496,7 @@ export function runRefinanceAudit(input: UserLoanInput, offers: BankOffer[]): Au
         currentFirstMonthInstallment: currentSim.firstMonthInstallment,
         currentFirstMonthTotalOutflow,
         currentTotalInterestAndFees5Y: currentSim.totalInterestAndFees5Y,
+        monthsUntilFixedEnds,
         verdict,
         verdictTitle,
         verdictExplanation,

@@ -48,6 +48,9 @@ export async function executeRefinanceAudit(
             remaining_months: input.remainingMonths,
             current_interest_rate: input.currentInterestRate,
             current_rate_type: input.currentRateType,
+            fixed_rate_end_date: input.fixedRateEndDate || null,
+            has_government_subsidies: Boolean(input.hasGovernmentSubsidies),
+            oldest_borrower_age: input.oldestBorrowerAge ?? null,
             installment_type: input.installmentType,
             current_early_repayment_fee_pct: input.currentEarlyRepaymentFeePct,
             current_monthly_insurance: input.currentMonthlyInsurance,
@@ -76,8 +79,8 @@ export async function unlockAuditWithPromoCode(
     auditId: string,
     code: string
 ): Promise<{ success: boolean; message: string }> {
-    // Kod testowy START lub BETA100 do walidacji na grupach FB
-    if (code.trim().toUpperCase() !== 'START' && code.trim().toUpperCase() !== 'BETA100') {
+    const normalized = code.trim().toUpperCase();
+    if (normalized !== 'START' && normalized !== 'BETA100') {
         return { success: false, message: 'Nieprawidłowy kod promocyjny.' };
     }
 

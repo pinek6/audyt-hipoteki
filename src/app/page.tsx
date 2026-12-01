@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import {
   ShieldCheck,
   TrendingDown,
-  AlertTriangle,
+  AlertOctagon,
   Lock,
   Unlock,
   PhoneCall,
@@ -20,19 +20,21 @@ import {
 import type { AuditResult } from '@/lib/refinanceEngine';
 
 export default function HomePage() {
-  // Domyślne wartości z Twojego zrzutu #1 (PKO BP 426 101 zł, 8.03%)
   const [currentBank, setCurrentBank] = useState('PKO BP');
   const [remainingPrincipal, setRemainingPrincipal] = useState(426101);
   const [remainingMonths, setRemainingMonths] = useState(278);
   const [currentInterestRatePct, setCurrentInterestRatePct] = useState(8.03);
   const [currentRateType, setCurrentRateType] = useState<'FIXED' | 'VARIABLE'>('FIXED');
-  const [installmentType, setInstallmentType] = useState<'EQUAL' | 'DECREASING'>('EQUAL');
+  const [fixedRateEndDate, setFixedRateEndDate] = useState('');
+  const [hasGovernmentSubsidies, setHasGovernmentSubsidies] = useState(false);
+  const [oldestBorrowerAge, setOldestBorrowerAge] = useState(38);
+  const [installmentType] = useState<'EQUAL' | 'DECREASING'>('EQUAL');
   const [currentEarlyFeePct, setCurrentEarlyFeePct] = useState(0);
   const [currentMonthlyInsurance, setCurrentMonthlyInsurance] = useState(0);
   const [propertyValue, setPropertyValue] = useState(650000);
   const [propertyType, setPropertyType] = useState<'APARTMENT' | 'HOUSE'>('APARTMENT');
   const [isEcoHome, setIsEcoHome] = useState(false);
-  const [incomeSource, setIncomeSource] = useState<'UOP' | 'JDG'>('UOP');
+  const [incomeSource] = useState<'UOP' | 'JDG'>('UOP');
   const [monthlyNetIncome, setMonthlyNetIncome] = useState(8000);
 
   const [loading, setLoading] = useState(false);
@@ -40,11 +42,9 @@ export default function HomePage() {
   const [result, setResult] = useState<AuditResult | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
 
-  // Odblokowanie kodem testowym (START)
   const [promoCode, setPromoCode] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
 
-  // Formularz dobrowolnego leada B2B
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [leadName, setLeadName] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
@@ -68,6 +68,9 @@ export default function HomePage() {
         remainingMonths: Number(remainingMonths),
         currentInterestRate: Number(currentInterestRatePct) / 100,
         currentRateType,
+        fixedRateEndDate: currentRateType === 'FIXED' && fixedRateEndDate ? fixedRateEndDate : undefined,
+        hasGovernmentSubsidies,
+        oldestBorrowerAge: Number(oldestBorrowerAge) || undefined,
         installmentType,
         currentEarlyRepaymentFeePct: Number(currentEarlyFeePct) / 100,
         currentMonthlyInsurance: Number(currentMonthlyInsurance),
@@ -110,7 +113,6 @@ export default function HomePage() {
 
   return (
       <main className="min-h-screen bg-slate-50 text-slate-900">
-        {/* Nagłówek */}
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
             <div className="flex items-center gap-2.5">
@@ -133,7 +135,7 @@ export default function HomePage() {
         </header>
 
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-12">
-          {/* LEWA KOLUMNA: DANE KREDYTU */}
+          {/* LEWA KOLUMNA: FORMULARZ */}
           <section className="lg:col-span-5">
             <form
                 onSubmit={handleRunAudit}
@@ -177,6 +179,20 @@ export default function HomePage() {
                   </select>
                 </div>
               </div>
+
+              {currentRateType === 'FIXED' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Data końca obecnej stałej stopy (opcjonalnie)
+                    </label>
+                    <input
+                        type="date"
+                        value={fixedRateEndDate}
+                        onChange={(e) => setFixedRateEndDate(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -279,41 +295,66 @@ export default function HomePage() {
               </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Nieruchomość</label>
                   <select
                       value={propertyType}
                       onChange={(e) => setPropertyType(e.target.value as 'APARTMENT' | 'HOUSE')}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
                   >
                     <option value="APARTMENT">Mieszkanie</option>
-                    <option value="HOUSE">Dom jednorodzinny</option>
+                    <option value="HOUSE">Dom</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Dochód netto (zł/mc)
+                    Dochód netto
                   </label>
                   <input
                       type="number"
                       min={1000}
                       value={monthlyNetIncome}
                       onChange={(e) => setMonthlyNetIncome(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Wiek (najst.)
+                  </label>
+                  <input
+                      type="number"
+                      min={18}
+                      max={75}
+                      value={oldestBorrowerAge}
+                      onChange={(e) => setOldestBorrowerAge(Number(e.target.value))}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
                   />
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
-                <input
-                    type="checkbox"
-                    checked={isEcoHome}
-                    onChange={(e) => setIsEcoHome(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-600"
-                />
-                Dom / mieszkanie energooszczędne (świadectwo EP ≤ 63)
-              </label>
+              <div className="space-y-2 pt-1">
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                      type="checkbox"
+                      checked={isEcoHome}
+                      onChange={(e) => setIsEcoHome(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-600"
+                  />
+                  Dom / mieszkanie energooszczędne (świadectwo EP ≤ 63)
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-amber-800 cursor-pointer">
+                  <input
+                      type="checkbox"
+                      checked={hasGovernmentSubsidies}
+                      onChange={(e) => setHasGovernmentSubsidies(e.target.checked)}
+                      className="rounded border-amber-400 text-amber-600"
+                  />
+                  Kredyt z dopłatami rządowymi (np. Bezpieczny Kredyt 2%)
+                </label>
+              </div>
 
               <button
                   type="submit"
@@ -338,9 +379,16 @@ export default function HomePage() {
                     hipoteki i obowiązkowych ubezpieczeń oraz policzy próg zwrotu.
                   </p>
                 </div>
+            ) : result.verdict === 'SUBSIDY_BLOCKED' ? (
+                <div className="rounded-2xl border-2 border-red-300 bg-red-50 p-6 shadow-sm space-y-3">
+                  <div className="flex items-center gap-2.5 text-red-700">
+                    <AlertOctagon className="h-7 w-7 shrink-0" />
+                    <h2 className="text-xl font-extrabold">{result.verdictTitle}</h2>
+                  </div>
+                  <p className="text-sm leading-relaxed text-red-900">{result.verdictExplanation}</p>
+                </div>
             ) : (
                 <>
-                  {/* Karta Głównego Werdyktu */}
                   <div
                       className={`rounded-2xl border p-6 shadow-sm ${
                           result.verdict === 'STRONGLY_RECOMMENDED'
@@ -386,23 +434,32 @@ export default function HomePage() {
                             </p>
                           </div>
                           <div className="rounded-xl bg-white p-3 border border-slate-200/80">
-                            <p className="text-xs text-slate-500">Koszt przeniesienia</p>
-                            <p className="mt-1 text-lg font-bold text-slate-900">
-                              {Math.round(result.bestOffer.switchingCostTotal).toLocaleString('pl-PL')} zł
+                            <p className="text-xs text-slate-500">
+                              {result.bestOffer.switchingCostTotal < 0 ? 'Premia na start' : 'Koszt przeniesienia'}
+                            </p>
+                            <p
+                                className={`mt-1 text-lg font-bold ${
+                                    result.bestOffer.switchingCostTotal < 0 ? 'text-emerald-600' : 'text-slate-900'
+                                }`}
+                            >
+                              {result.bestOffer.switchingCostTotal < 0
+                                  ? `+${Math.abs(Math.round(result.bestOffer.switchingCostTotal))} zł`
+                                  : `${Math.round(result.bestOffer.switchingCostTotal).toLocaleString('pl-PL')} zł`}
                             </p>
                           </div>
                           <div className="rounded-xl bg-white p-3 border border-slate-200/80">
                             <p className="text-xs text-slate-500">Zwrot po</p>
                             <p className="mt-1 text-lg font-bold text-slate-900">
-                              {result.bestOffer.breakEvenMonths
-                                  ? `${result.bestOffer.breakEvenMonths} mies.`
-                                  : 'Brak'}
+                              {result.bestOffer.breakEvenMonths === 0
+                                  ? 'Od 1. dnia'
+                                  : result.bestOffer.breakEvenMonths
+                                      ? `${result.bestOffer.breakEvenMonths} mies.`
+                                      : 'Brak'}
                             </p>
                           </div>
                         </div>
                     )}
 
-                    {/* Bonus Złoty Środek */}
                     {result.bestOffer && result.bestOffer.goldenMiddleMonthsSaved > 6 && (
                         <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-white/90 p-3.5 border border-emerald-200 text-xs text-slate-700">
                           <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -466,18 +523,28 @@ export default function HomePage() {
                               </div>
                             </div>
 
-                            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
+                            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3">
                               <div>
-                                <span className="text-slate-500">Oprocentowanie:</span>{' '}
+                                <span className="text-slate-500">Stopa nominalna:</span>{' '}
                                 <strong>{(offer.nominalRate * 100).toFixed(2)}%</strong>
+                                {offer.marginAfterFixed !== null && (
+                                    <span className="block text-[11px] text-slate-500">
+                              Po 5 latach: {offer.referenceIndexAfter.replace('_', ' ')} +{' '}
+                                      {(offer.marginAfterFixed * 100).toFixed(2)}%
+                            </span>
+                                )}
                               </div>
                               <div>
-                                <span className="text-slate-500">Rata + ubezp.:</span>{' '}
+                                <span className="text-slate-500">Rata + ubezp. (1. mc):</span>{' '}
                                 <strong>{Math.round(offer.firstMonthTotalOutflow)} zł</strong>
                               </div>
                               <div>
-                                <span className="text-slate-500">Koszt startu:</span>{' '}
-                                <strong>{Math.round(offer.switchingCostTotal)} zł</strong>
+                                <span className="text-slate-500">Bilans wejścia:</span>{' '}
+                                <strong>
+                                  {offer.switchingCostTotal < 0
+                                      ? `+${Math.abs(Math.round(offer.switchingCostTotal))} zł premii`
+                                      : `${Math.round(offer.switchingCostTotal)} zł kosztu`}
+                                </strong>
                               </div>
                             </div>
 
@@ -490,7 +557,7 @@ export default function HomePage() {
                       ))}
                     </div>
 
-                    {/* Sekcja Monetyzacji: Odblokowanie raportu + Dobrowolny Lead */}
+                    {/* Sekcja Monetyzacji */}
                     <div className="border-t border-slate-100 pt-4 space-y-3">
                       {!isUnlocked && (
                           <div className="rounded-xl bg-slate-900 p-4 text-white">
@@ -536,7 +603,14 @@ export default function HomePage() {
           </section>
         </div>
 
-        {/* Modal dobrowolnego leada B2B */}
+        {/* Disclaimer prawny */}
+        <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500 px-4">
+          Narzędzie ma charakter wyłącznie edukacyjno-analityczny i nie stanowi oferty w rozumieniu
+          Kodeksu Cywilnego ani usługi pośrednictwa kredytowego w rozumieniu Ustawy o kredycie
+          hipotecznym.
+        </footer>
+
+        {/* Modal leada B2B */}
         {showLeadModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
               <form
@@ -547,9 +621,8 @@ export default function HomePage() {
                   Przekazanie audytu do eksperta kredytowego
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Ekspert otrzyma Twoje gotowe wyliczenia (bez konieczności ponownego tłumaczenia
-                  sytuacji) i sprawdzi zdolność pod wybrany wariant. Zero przekazywania numeru do
-                  call center.
+                  Ekspert otrzyma Twoje gotowe wyliczenia i sprawdzi zdolność pod wybrany wariant. Zero
+                  przekazywania numeru do call center.
                 </p>
 
                 <div>
