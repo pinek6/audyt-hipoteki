@@ -1,0 +1,240 @@
+/**
+ * Polish UI copy. All user-facing text lives here so the application code stays in English.
+ */
+import type {
+    AuditAssumption,
+    OfferRateType,
+    OfferWarning,
+    RejectionReason,
+    Verdict,
+} from '@/lib/refinanceEngine';
+import type { ActionErrorCode } from '@/app/actions/auditActions';
+import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
+
+/** Bump whenever consentText changes, so stored consents can be traced to the exact wording. */
+export const CONSENT_VERSION = '2026-12-01';
+
+const pln = (value: number) => `${Math.round(value).toLocaleString('pl-PL')} zł`;
+const pct = (value: number, digits = 2) => `${(value * 100).toFixed(digits).replace('.', ',')}%`;
+
+function monthsPl(n: number): string {
+    return `${n} mies.`;
+}
+
+function yearsAndMonthsPl(totalMonths: number): string {
+    const years = Math.floor(totalMonths / 12);
+    const months = totalMonths % 12;
+    if (years === 0) return monthsPl(months);
+    if (months === 0) return `${years} lat`;
+    return `${years} lat i ${months} mies.`;
+}
+
+export const pl = {
+    meta: {
+        title: 'Audytor Refinansowania Hipoteki',
+        description:
+            'Niezależny kalkulator opłacalności refinansowania kredytu hipotecznego w Polsce — koszty, ubezpieczenia, próg zwrotu.',
+    },
+    header: {
+        title: 'Audytor Refinansowania AI',
+        tagline: 'Niezależna matematyka kredytowa • Zero telefonów od call center',
+        badge: 'Rynek PL • Reguły KNF',
+    },
+    footer:
+        'Narzędzie ma charakter wyłącznie edukacyjno-analityczny i nie stanowi oferty w rozumieniu Kodeksu Cywilnego, doradztwa ani usługi pośrednictwa kredytowego w rozumieniu Ustawy o kredycie hipotecznym.',
+    form: {
+        title: 'Parametry Twojego obecnego kredytu',
+        currentBank: 'Obecny bank',
+        rateType: 'Rodzaj stopy teraz',
+        rateTypeFixed: 'Stała (okresowo stała)',
+        rateTypeVariable: 'Zmienna (WIBOR / POLSTR)',
+        fixedRateEndDate: 'Data końca obecnej stałej stopy (opcjonalnie)',
+        remainingPrincipal: 'Pozostały kapitał (zł)',
+        remainingMonths: 'Pozostało rat (mies.)',
+        interestRate: 'Obecne oprocentowanie (%)',
+        monthlyInsurance: 'Obecne ubezpieczenia (zł/mc)',
+        propertyValue: 'Wartość nieruchomości (zł)',
+        earlyRepaymentFee: 'Prowizja wyjścia (%)',
+        currentLtv: 'Twoje aktualne LTV:',
+        bestOffersLtv: '(Najlepsze oferty)',
+        propertyType: 'Nieruchomość',
+        propertyApartment: 'Mieszkanie',
+        propertyHouse: 'Dom',
+        netIncome: 'Dochód netto',
+        oldestAge: 'Wiek (najst.)',
+        installmentType: 'Rodzaj rat',
+        installmentEqual: 'Równe',
+        installmentDecreasing: 'Malejące',
+        incomeSource: 'Źródło dochodu',
+        incomeUop: 'Umowa o pracę',
+        incomeJdg: 'Działalność (JDG)',
+        ecoHome: 'Dom / mieszkanie energooszczędne (świadectwo EP ≤ 63)',
+        subsidies: 'Kredyt z dopłatami rządowymi (np. Bezpieczny Kredyt 2%)',
+        submit: 'Sprawdź, czy opłaca się refinansować',
+        submitting: 'Przeliczam oferty i koszty...',
+    },
+    screenshot: {
+        analyzing: 'Analizuję zrzut ekranu z banku...',
+        pastePrefix: 'Wklej zrzut z aplikacji bankowej (',
+        pasteSuffix: ') lub ',
+        chooseFile: 'wybierz plik',
+        hint: 'Automatycznie uzupełnimy kapitał, oprocentowanie i raty • Obraz nie jest zapisywany (RODO)',
+        defaultFeedback:
+            'Dane zostały wczytane ze zrzutu ekranu. Zweryfikuj pola poniżej (szczególnie wartość nieruchomości).',
+        errors: {
+            MISSING_API_KEY: 'Odczyt zrzutów jest chwilowo niedostępny (brak konfiguracji serwera).',
+            NO_FILE: 'Nie przesłano pliku obrazu.',
+            UNSUPPORTED_FILE_TYPE: 'Obsługiwane są wyłącznie pliki PNG, JPG, WEBP lub HEIC.',
+            FILE_TOO_LARGE: 'Plik jest za duży (maksymalnie 6 MB).',
+            RATE_LIMITED: 'Przekroczono limit analiz zrzutów. Spróbuj ponownie za godzinę lub wpisz dane ręcznie.',
+            TIMEOUT: 'Przekroczono czas analizy obrazu. Spróbuj wgrać mniejszy zrzut ekranu.',
+            ANALYSIS_FAILED: 'Nie udało się przeanalizować obrazu. Wpisz dane ręcznie.',
+        } satisfies Record<ScreenshotErrorCode, string>,
+        genericError: 'Nie udało się odczytać zrzutu.',
+    },
+    actionErrors: {
+        INVALID_INPUT: 'Sprawdź poprawność wpisanych danych.',
+        RATE_LIMITED: 'Zbyt wiele prób w krótkim czasie. Spróbuj ponownie za chwilę.',
+        OFFERS_UNAVAILABLE: 'Nie udało się pobrać ofert bankowych. Spróbuj ponownie za chwilę.',
+        SAVE_FAILED: 'Nie udało się zapisać danych. Spróbuj ponownie.',
+        NOT_FOUND: 'Nie znaleziono audytu. Uruchom audyt ponownie.',
+        INVALID_PROMO_CODE: 'Nieprawidłowy kod promocyjny.',
+        UNLOCK_FAILED: 'Nie udało się odblokować raportu.',
+        CONSENT_REQUIRED: 'Zaznacz zgodę na przekazanie danych.',
+    } satisfies Record<ActionErrorCode, string>,
+    unexpectedError: 'Wystąpił nieoczekiwany błąd. Spróbuj ponownie.',
+    emptyState: {
+        title: 'Wprowadź dane kredytu, aby uruchomić audyt',
+        body: 'Algorytm sprawdzi aktualne oferty polskich banków, uwzględni koszt wyceny, wpisu do hipoteki i obowiązkowych ubezpieczeń oraz policzy próg zwrotu.',
+    },
+    verdict: {
+        titles: {
+            STRONGLY_RECOMMENDED: 'ZDECYDOWANIE OPŁACA SIĘ REFINANSOWAĆ',
+            WORTH_CONSIDERING: 'WARTO ROZWAŻYĆ REFINANSOWANIE',
+            NOT_WORTH_IT: 'NIE OPŁACA SIĘ REFINANSOWAĆ',
+            SUBSIDY_BLOCKED: 'STOP — KREDYT Z DOPŁATAMI RZĄDOWYMI (NP. BK 2%)',
+        } satisfies Record<Verdict, string>,
+        subsidyBlocked:
+            'Przeniesienie kredytu objętego dopłatami rządowymi (Bezpieczny Kredyt 2% / MdM) do innego banku oznacza bezpowrotną utratę dopłat do rat. W 99% przypadków refinansowanie takiego kredytu jest skrajnie nieopłacalne — zamiast tego rozważ jego nadpłacanie (zgodnie z limitami z umowy).',
+        notWorthIt:
+            'Obecne warunki Twojego kredytu są na tyle dobre (lub pozostały kapitał jest na tyle niski), że koszty przeniesienia nie zwrócą się w rozsądnym czasie.',
+        breakEvenPhrase: (months: number | null) =>
+            months === 0
+                ? 'już od 1. dnia (premia bankowa pokrywa koszty startu)'
+                : months === null
+                  ? 'dopiero po ponad 5 latach'
+                  : `po ${monthsPl(months)}`,
+        stronglyRecommended: (breakEven: string, netSavings: number) =>
+            `Przeniesienie kredytu zwróci się ${breakEven}, a w ciągu 5 lat zostawi w Twojej kieszeni ok. ${pln(netSavings)} czystego zysku po odjęciu wszystkich kosztów.`,
+        worthConsidering: (breakEven: string, netSavings: number) =>
+            `Zmiana przyniesie ok. ${pln(netSavings)} zysku netto w 5 lat (zwrot kosztów wejścia ${breakEven}). Dobry punkt wyjścia także do negocjacji z obecnym bankiem.`,
+        fixedEndingSoon: (months: number) =>
+            ` Uwaga: obecna stała stopa kończy Ci się za ${monthsPl(months)} — symulacja uwzględnia przejście na stawkę rynkową po tym terminie.`,
+        score: (score: number) => `Ocena Audytora: ${score.toFixed(1).replace('.', ',')} / 10`,
+        summary: (ltv: number, offers: number) => `LTV: ${pct(ltv, 1)} • Dopasowano ofert: ${offers}`,
+        netSavings5Y: 'Zysk netto (5 lat)',
+        monthlySaving: 'Oszczędność / mies.',
+        switchingCost: 'Koszt przeniesienia',
+        switchingBonus: 'Premia na start',
+        breakEven: 'Zwrot po',
+        breakEvenDayOne: 'Od 1. dnia',
+        breakEvenNone: 'Brak',
+        goldenMiddle: (fromInstallment: number, toInstallment: number, monthsSaved: number) => ({
+            label: 'Strategia „Złotego Środka”:',
+            body: `Jeśli obniżysz ratę z ${pln(fromInstallment)} na ${pln(toInstallment)}, ale nadal będziesz przelewać starą kwotę (nadpłacając różnicę), spłacisz kredyt o ${yearsAndMonthsPl(monthsSaved)} szybciej!`,
+        }),
+        assumptionsTitle: 'Założenia symulacji',
+    },
+    assumptions: (a: AuditAssumption): string => {
+        switch (a.code) {
+            case 'CREDITWORTHINESS_NOT_VERIFIED':
+                return 'Oszczędność jest wyliczona przy założeniu pozytywnej oceny zdolności kredytowej i czystej historii w BIK.';
+            case 'CURRENT_VARIABLE_RATE_HELD_CONSTANT':
+                return 'Twoje obecne oprocentowanie zmienne przyjęto jako stałe przez 5 lat — realna rata zmieni się razem z WIBOR/POLSTR.';
+            case 'FIXED_END_DATE_UNKNOWN':
+                return 'Nie podano daty końca stałej stopy — przyjęto, że obecna stopa obowiązuje przez całe 5 lat symulacji.';
+            case 'CURRENT_RATE_RESETS':
+                return `Po ${monthsPl(a.monthsUntilReset)} Twoja obecna stała stopa wygasa — dalej przyjęto szacunkową stawkę rynkową ${pct(a.postFixedRate)}.`;
+            case 'VARIABLE_OFFERS_HELD_CONSTANT':
+                return 'Oferty o zmiennym oprocentowaniu przeliczono przy dzisiejszej stawce utrzymanej przez 5 lat.';
+        }
+    },
+    offers: {
+        title: 'Top dopasowane oferty rynkowe',
+        unlocked: 'Pełny raport odblokowany',
+        locked: 'Nazwy banków ukryte',
+        rank: (n: number) => `#${n} REKOMENDACJA`,
+        hiddenName: (n: number, rateType: OfferRateType) => `Bank #${n} (${pl.offers.rateTypeLabel(rateType)})`,
+        rateTypeLabel: (rateType: OfferRateType) =>
+            ({
+                FIXED_5Y: 'Stała 5 lat',
+                FIXED_7Y: 'Stała 7 lat',
+                FIXED_10Y: 'Stała 10 lat',
+                VARIABLE: 'Zmienna POLSTR',
+            })[rateType],
+        nominalRate: 'Stopa nominalna:',
+        afterFixed: (rateType: OfferRateType, index: string, margin: number) => {
+            const years = { FIXED_5Y: 5, FIXED_7Y: 7, FIXED_10Y: 10, VARIABLE: 0 }[rateType];
+            const label = years > 0 ? `Po ${years} latach` : 'Wskaźnik';
+            return `${label}: ${index.replace('_', ' ')} + ${pct(margin)} marży`;
+        },
+        firstMonthOutflow: 'Rata + ubezp. (1. mc):',
+        entryBalance: 'Bilans wejścia:',
+        entryBonus: (value: number) => `+${pln(Math.abs(value))} premii`,
+        entryCost: (value: number) => `${pln(value)} kosztu`,
+        auditorNotes: 'Analiza audytora:',
+        warning: (w: OfferWarning): string => {
+            switch (w.code) {
+                case 'REQUIRES_EXISTING_ACCOUNT':
+                    return `Wymaga posiadania konta (ROR) w tym banku od min. ${monthsPl(w.months)}`;
+                case 'SAME_BANK_AS_CURRENT':
+                    return 'To oferta Twojego obecnego banku — zamiast refinansowania możesz negocjować aneks.';
+                case 'TERM_SHORTENED_FOR_AGE':
+                    return `Okres spłaty skrócony do ${yearsAndMonthsPl(w.termMonths)} (limit wieku ${w.maxAge} lat na koniec kredytu) — rata będzie wyższa.`;
+            }
+        },
+        rejectedSummary: (count: number) => `Odrzucone oferty: ${count}`,
+        rejection: (r: RejectionReason): string => {
+            switch (r.code) {
+                case 'FIXED_TO_VARIABLE_NOT_ALLOWED':
+                    return 'reguła KNF — brak możliwości przejścia ze stałej stopy na zmienną';
+                case 'LTV_OUT_OF_RANGE':
+                    return `LTV ${pct(r.ltv, 1)} poza zakresem oferty (max ${pct(r.maxLtv, 0)})`;
+                case 'BORROWER_AGE_LIMIT':
+                    return `limit wieku kredytobiorcy (${r.maxAge} lat na koniec kredytu)`;
+                case 'LOAN_AMOUNT_OUT_OF_RANGE':
+                    return `kwota kredytu poza zakresem oferty (${pln(r.minAmount)} – ${pln(r.maxAmount)})`;
+                case 'REQUIRES_ECO_HOME':
+                    return 'wymaga nieruchomości energooszczędnej (EKO)';
+                case 'MIN_MONTHLY_INFLOW':
+                    return `wymaga min. ${pln(r.minInflow)} wpływu miesięcznie`;
+            }
+        },
+    },
+    unlock: {
+        title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów ubezpieczeń i listę haczyków',
+        betaHint: 'Wersja beta dla testów: wpisz kod START, aby odblokować raport za 0 zł (docelowo 39 zł).',
+        placeholder: 'Wpisz kod np. START',
+        button: 'Odblokuj raport',
+        success: 'Raport odblokowany!',
+    },
+    lead: {
+        cta: 'Przekaż moje wyliczenia do 1 zweryfikowanego eksperta (0 zł, bez spamu)',
+    },
+    leadModal: {
+        title: 'Przekazanie audytu do eksperta kredytowego',
+        intro: 'Ekspert otrzyma Twoje gotowe wyliczenia i sprawdzi zdolność pod wybrany wariant. Zero przekazywania numeru do call center.',
+        name: 'Imię',
+        phone: 'Numer telefonu',
+        phonePlaceholder: 'np. 500 600 700',
+        contactTime: 'Preferowana godzina kontaktu',
+        contactTimes: ['09:00 - 12:00', '12:00 - 16:00', '16:00 - 19:00', 'Dowolna pora'],
+        consentText:
+            'Wyrażam zgodę na przekazanie parametrów mojego audytu oraz numeru telefonu do jednego zweryfikowanego pośrednika kredytowego w celu przygotowania oferty refinansowania.',
+        success:
+            'Twoje wyliczenia zostały przekazane do zweryfikowanego eksperta. Skontaktuje się z Tobą w wybranym czasie.',
+        cancel: 'Anuluj',
+        submit: 'Wyślij zapytanie',
+    },
+    format: { pln, pct },
+};

@@ -1,0 +1,76 @@
+import type { IncomeSource, InstallmentType, UserLoanInput } from '@/lib/refinanceEngine';
+import type { ScreenshotExtraction } from '@/lib/validation';
+
+export interface LoanFormValues {
+    currentBank: string;
+    remainingPrincipal: number;
+    remainingMonths: number;
+    currentInterestRatePct: number;
+    currentRateType: 'FIXED' | 'VARIABLE';
+    fixedRateEndDate: string;
+    hasGovernmentSubsidies: boolean;
+    oldestBorrowerAge: number;
+    installmentType: InstallmentType;
+    currentEarlyRepaymentFeePct: number;
+    currentMonthlyInsurance: number;
+    propertyValue: number;
+    propertyType: 'APARTMENT' | 'HOUSE';
+    isEcoHome: boolean;
+    incomeSource: IncomeSource;
+    monthlyNetIncome: number;
+}
+
+export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
+    currentBank: 'PKO BP',
+    remainingPrincipal: 426101,
+    remainingMonths: 278,
+    currentInterestRatePct: 8.03,
+    currentRateType: 'FIXED',
+    fixedRateEndDate: '',
+    hasGovernmentSubsidies: false,
+    oldestBorrowerAge: 38,
+    installmentType: 'EQUAL',
+    currentEarlyRepaymentFeePct: 0,
+    currentMonthlyInsurance: 0,
+    propertyValue: 650000,
+    propertyType: 'APARTMENT',
+    isEcoHome: false,
+    incomeSource: 'UOP',
+    monthlyNetIncome: 8000,
+};
+
+export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
+    return {
+        currentBank: values.currentBank,
+        remainingPrincipal: Number(values.remainingPrincipal),
+        remainingMonths: Number(values.remainingMonths),
+        currentInterestRate: Number(values.currentInterestRatePct) / 100,
+        currentRateType: values.currentRateType,
+        fixedRateEndDate:
+            values.currentRateType === 'FIXED' && values.fixedRateEndDate ? values.fixedRateEndDate : undefined,
+        hasGovernmentSubsidies: values.hasGovernmentSubsidies,
+        oldestBorrowerAge: Number(values.oldestBorrowerAge) || undefined,
+        installmentType: values.installmentType,
+        currentEarlyRepaymentFeePct: Number(values.currentEarlyRepaymentFeePct) / 100,
+        currentMonthlyInsurance: Number(values.currentMonthlyInsurance),
+        propertyValue: Number(values.propertyValue),
+        propertyType: values.propertyType,
+        isEcoHome: values.isEcoHome,
+        incomeSource: values.incomeSource,
+        monthlyNetIncome: Number(values.monthlyNetIncome),
+    };
+}
+
+/** Merges values read from a bank screenshot into the form, ignoring anything missing or implausible. */
+export function applyScreenshotExtraction(values: LoanFormValues, d: ScreenshotExtraction): LoanFormValues {
+    const next = { ...values };
+    if (d.currentBank) next.currentBank = d.currentBank;
+    if (d.remainingPrincipal) next.remainingPrincipal = Math.round(d.remainingPrincipal);
+    if (d.remainingMonths) next.remainingMonths = d.remainingMonths;
+    if (d.currentInterestRatePct) next.currentInterestRatePct = d.currentInterestRatePct;
+    if (d.currentRateType) next.currentRateType = d.currentRateType;
+    if (d.fixedRateEndDate) next.fixedRateEndDate = d.fixedRateEndDate;
+    if (typeof d.currentMonthlyInsurance === 'number') next.currentMonthlyInsurance = d.currentMonthlyInsurance;
+    if (typeof d.hasGovernmentSubsidies === 'boolean') next.hasGovernmentSubsidies = d.hasGovernmentSubsidies;
+    return next;
+}

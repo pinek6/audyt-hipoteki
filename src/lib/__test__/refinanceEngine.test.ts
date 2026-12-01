@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runRefinanceAudit, BankOffer, UserLoanInput } from '../refinanceEngine';
+import { toAuditView } from '../auditView';
+import { userLoanInputSchema } from '../validation';
 
 const MOCK_OFFERS: BankOffer[] = [
     {
@@ -25,7 +27,7 @@ const MOCK_OFFERS: BankOffer[] = [
         property_ins_monthly_pct: 0.00008,
         account_monthly_fee: 0,
         requirements: { min_monthly_inflow: 2000 },
-        notes_for_user: null,
+        notes_for_user: 'Premia 1 200 zł za przeniesienie kredytu.',
     },
     {
         id: 'pko-special-upfront',
@@ -49,7 +51,7 @@ const MOCK_OFFERS: BankOffer[] = [
         life_ins_required_months: 60,
         property_ins_monthly_pct: 0.00008,
         account_monthly_fee: 0,
-        requirements: {},
+        requirements: { requires_existing_ror_months: 6 },
         notes_for_user: null,
     },
     {
@@ -95,20 +97,21 @@ const BASE_INPUT: UserLoanInput = {
     monthlyNetIncome: 8000,
 };
 
-describe('refinanceEngine V1.1 - przypadki z grup FB i reguły domenowe', () => {
-    it('Przypadek #1: PKO BP 8.03% (426 tys.) -> Zdecydowanie opłaca się, zwrot od 1. dnia i brak oferty zmiennej (KNF)', () => {
+describe('refinanceEngine - real cases from Facebook groups and domain rules', () => {
+    it('case #1: PKO BP 8.03% (426k) -> strongly recommended, profitable from day one, no variable offer (KNF)', () => {
         const res = runRefinanceAudit(BASE_INPUT, MOCK_OFFERS);
         expect(res.verdict).toBe('STRONGLY_RECOMMENDED');
         expect(res.bestOffer?.bankName).toBe('ING Bank Śląski');
-        // Koszty: 560 + 319 - 1200 = -321 zł (ujemny koszt wejścia!)
+        // Costs: 560 + 319 - 1200 = -321 PLN (negative switching cost)
         expect(res.bestOffer?.switchingCostTotal).toBe(-321);
         expect(res.bestOffer?.breakEvenMonths).toBe(0);
         expect(res.bestOffer?.netSavings5Y).toBeGreaterThan(44000);
-        // Reguła KNF: obecna stała -> oferta zmienna odrzucona
+        // KNF rule: current fixed -> variable offer rejected
         expect(res.rankedOffers.some((o) => o.rateType === 'VARIABLE')).toBe(false);
+        expect(res.rejections.map((r) => r.reason.code)).toContain('FIXED_TO_VARIABLE_NOT_ALLOWED');
     });
 
-    it('Przypadek #2: PKO BP 6.20% na niskim kapitale (68 203 zł) -> Nie opłaca się', () => {
+    it('case #2: PKO BP 6.20% on low principal (68,203 PLN) -> not worth it', () => {
         const res = runRefinanceAudit(
             {
                 ...BASE_INPUT,
@@ -120,10 +123,10 @@ describe('refinanceEngine V1.1 - przypadki z grup FB i reguły domenowe', () => 
             MOCK_OFFERS
         );
         expect(res.verdict).toBe('NOT_WORTH_IT');
-        expect(res.bestOffer).toBeNull(); // min_loan_amount = 100 000 zł
+        expect(res.bestOffer).toBeNull(); // min_loan_amount = 100,000 PLN
     });
 
-    it('Przypadek #3: Millennium 6.28% + 173.16 zł ubezpieczenia spłaty -> Opłaca się dzięki pozbyciu się drogiego ubezpieczenia', () => {
+    it('case #3: Millennium 6.28% + 173.16 PLN insurance -> worth it thanks to dropping expensive insurance', () => {
         const res = runRefinanceAudit(
             {
                 ...BASE_INPUT,
@@ -140,31 +143,122 @@ describe('refinanceEngine V1.1 - przypadki z grup FB i reguły domenowe', () => 
         expect(res.bestOffer?.netSavings5Y).toBeGreaterThan(19500);
     });
 
-    it('Przypadek #4: Kredyt z dopłatami (Bezpieczny Kredyt 2%) -> Natychmiastowa blokada', () => {
-        const res = runRefinanceAudit(
-            {
-                ...BASE_INPUT,
-                hasGovernmentSubsidies: true,
-            },
-            MOCK_OFFERS
-        );
+    it('case #4: government-subsidised loan (Bezpieczny Kredyt 2%) -> blocked immediately', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, hasGovernmentSubsidies: true }, MOCK_OFFERS);
         expect(res.verdict).toBe('SUBSIDY_BLOCKED');
         expect(res.rankedOffers).toHaveLength(0);
     });
 
-    it('Przypadek #5: Brak podwójnego naliczania ubezpieczenia na życie w 1. roku (0.42% z góry -> miesięczna od 13. mies.)', () => {
+    it('case #5: no double life insurance in year 1 (0.42% upfront -> monthly premium from month 13)', () => {
         const res = runRefinanceAudit(
-            {
-                ...BASE_INPUT,
-                remainingPrincipal: 327000,
-                remainingMonths: 360,
-                propertyValue: 500000,
-            },
-            [MOCK_OFFERS[1]] // tylko PKO BP z 0.42% z góry
+            { ...BASE_INPUT, remainingPrincipal: 327000, remainingMonths: 360, propertyValue: 500000 },
+            [MOCK_OFFERS[1]]
         );
         const offer = res.bestOffer!;
         expect(offer.switchingCostBreakdown.firstYearLifeInsUpfront).toBeCloseTo(327000 * 0.0042, 2);
-        // W 1. miesiącu opłaty miesięczne obejmują wyłącznie ubezpieczenie nieruchomości (0.008%), bez podwójnego życia!
+        // Month 1 fees include only property insurance (0.008%), no life insurance.
         expect(offer.firstMonthInsuranceAndFees).toBeCloseTo(327000 * 0.00008, 2);
+    });
+});
+
+describe('refinanceEngine - borrower age limit', () => {
+    it('shortens the term instead of rejecting when the age limit would be exceeded', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, oldestBorrowerAge: 55 }, [MOCK_OFFERS[0]]);
+        const offer = res.bestOffer!;
+        expect(offer.termMonths).toBe((75 - 55) * 12);
+        expect(offer.warnings).toContainEqual({ code: 'TERM_SHORTENED_FOR_AGE', termMonths: 240, maxAge: 75 });
+        expect(res.rejections).toHaveLength(0);
+    });
+
+    it('keeps the full term when the borrower fits within the limit', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, oldestBorrowerAge: 38 }, [MOCK_OFFERS[0]]);
+        expect(res.bestOffer?.termMonths).toBe(BASE_INPUT.remainingMonths);
+        expect(res.bestOffer?.warnings).toHaveLength(0);
+    });
+
+    it('rejects the offer when fewer than 12 months would remain', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, oldestBorrowerAge: 75 }, [MOCK_OFFERS[0]]);
+        expect(res.bestOffer).toBeNull();
+        expect(res.rejections[0].reason).toEqual({ code: 'BORROWER_AGE_LIMIT', maxAge: 75 });
+    });
+
+    it('respects a bank-specific age limit', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, oldestBorrowerAge: 50 }, [
+            { ...MOCK_OFFERS[0], max_borrower_age_at_end: 70 },
+        ]);
+        expect(res.bestOffer?.termMonths).toBe(240);
+    });
+});
+
+describe('refinanceEngine - assumptions and market rate', () => {
+    it('uses the configured post-fixed rate when the current fixed period ends within 5 years', () => {
+        const input: UserLoanInput = {
+            ...BASE_INPUT,
+            currentInterestRate: 0.025,
+            fixedRateEndDate: '2027-04-01',
+            referenceDate: '2026-12-01',
+        };
+        const low = runRefinanceAudit(input, MOCK_OFFERS, { postFixedRate: 0.05 });
+        const high = runRefinanceAudit(input, MOCK_OFFERS, { postFixedRate: 0.08 });
+        expect(low.monthsUntilFixedEnds).toBe(4);
+        expect(high.currentTotalInterestAndFees5Y).toBeGreaterThan(low.currentTotalInterestAndFees5Y);
+        expect(low.assumptions).toContainEqual({ code: 'CURRENT_RATE_RESETS', monthsUntilReset: 4, postFixedRate: 0.05 });
+    });
+
+    it('flags that a variable current rate is held constant', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, currentRateType: 'VARIABLE' }, MOCK_OFFERS);
+        const codes = res.assumptions.map((a) => a.code);
+        expect(codes).toContain('CURRENT_VARIABLE_RATE_HELD_CONSTANT');
+        expect(codes).toContain('VARIABLE_OFFERS_HELD_CONSTANT');
+    });
+
+    it('flags an unknown fixed-rate end date', () => {
+        const res = runRefinanceAudit(BASE_INPUT, MOCK_OFFERS);
+        expect(res.assumptions.map((a) => a.code)).toContain('FIXED_END_DATE_UNKNOWN');
+    });
+
+    it('never scores a lower verdict above a higher one', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, currentInterestRate: 0.062 }, MOCK_OFFERS);
+        if (res.verdict === 'WORTH_CONSIDERING') expect(res.auditScore).toBeLessThan(7.5);
+        if (res.verdict === 'NOT_WORTH_IT') expect(res.auditScore).toBeLessThan(5.5);
+    });
+});
+
+describe('auditView - paywall redaction', () => {
+    const result = runRefinanceAudit(BASE_INPUT, MOCK_OFFERS);
+
+    it('strips every bank-identifying field while locked', () => {
+        const view = toAuditView(result, false);
+        const serialized = JSON.stringify(view);
+        expect(serialized).not.toContain('ING');
+        expect(serialized).not.toContain('PKO');
+        expect(serialized).not.toContain('ing-fixed-5y');
+        expect(view.rejections).toHaveLength(0);
+        expect(view.rejectedCount).toBe(result.rejections.length);
+        expect(view.bestOffer?.netSavings5Y).toBe(result.bestOffer?.netSavings5Y);
+    });
+
+    it('returns the full data once unlocked', () => {
+        const view = toAuditView(result, true);
+        expect(view.bestOffer?.bankName).toBe('ING Bank Śląski');
+        expect(view.bestOffer?.notesForUser).toBe('Premia 1 200 zł za przeniesienie kredytu.');
+    });
+});
+
+describe('validation - server input schema', () => {
+    const valid = { ...BASE_INPUT, fixedRateEndDate: '2031-10-15', oldestBorrowerAge: 40 };
+
+    it('accepts a valid form payload', () => {
+        expect(userLoanInputSchema.safeParse(valid).success).toBe(true);
+    });
+
+    it.each([
+        ['negative principal', { remainingPrincipal: -1 }],
+        ['absurd rate', { currentInterestRate: 5 }],
+        ['unknown enum', { currentRateType: 'FLOATING' }],
+        ['bad date', { fixedRateEndDate: '15.10.2031' }],
+        ['extra field', { referenceDate: '2020-01-01' }],
+    ])('rejects %s', (_label, patch) => {
+        expect(userLoanInputSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
     });
 });
