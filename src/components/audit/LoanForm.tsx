@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, type ClipboardEvent, type ReactNode } from 'react';
-import { Calculator, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import { BANK_OPTIONS } from '@/lib/banks';
 import type { LoanFormValues } from './loanFormValues';
@@ -20,15 +20,26 @@ interface LoanFormProps {
 const inputClass =
     'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+/** Label + control. The hint sits behind an ⓘ icon (title + screen-reader text) to keep the form short. */
+function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string, describedBy?: string) => ReactNode }) {
     const id = useId();
+    const hintId = useId();
     return (
-        <div>
-            <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-700">
-                {label}
+        <div className="min-w-0">
+            <label htmlFor={id} className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-700">
+                <span className="truncate">{label}</span>
+                {hint && (
+                    <span title={hint} className="cursor-help text-slate-400" aria-hidden="true">
+                        <Info className="h-3.5 w-3.5" />
+                    </span>
+                )}
             </label>
-            {children(id)}
-            {hint && <p className="mt-1 text-[11px] leading-snug text-slate-500">{hint}</p>}
+            {children(id, hint ? hintId : undefined)}
+            {hint && (
+                <span id={hintId} className="sr-only">
+                    {hint}
+                </span>
+            )}
         </div>
     );
 }
@@ -45,16 +56,14 @@ function Checkbox({
     tone?: 'default' | 'warning';
 }) {
     const box =
-        tone === 'warning'
-            ? 'border-amber-200 bg-amber-50 text-amber-900'
-            : 'border-slate-200 bg-white text-slate-700';
+        tone === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-700';
     return (
-        <label className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs ${box}`}>
+        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs ${box}`}>
             <input
                 type="checkbox"
                 checked={checked}
                 onChange={(e) => onChange(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
+                className="h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
             />
             <span>{children}</span>
         </label>
@@ -78,11 +87,7 @@ export function LoanForm({
 
     const liveLtv = values.propertyValue > 0 ? (values.remainingPrincipal / values.propertyValue) * 100 : 0;
     const ltvTone =
-        liveLtv <= 80
-            ? 'bg-emerald-50 text-emerald-700'
-            : liveLtv <= 90
-              ? 'bg-amber-50 text-amber-700'
-              : 'bg-red-50 text-red-700';
+        liveLtv <= 80 ? 'bg-emerald-50 text-emerald-700' : liveLtv <= 90 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700';
 
     function handlePaste(e: ClipboardEvent) {
         const items = e.clipboardData?.items;
@@ -106,27 +111,23 @@ export function LoanForm({
                 onSubmit();
             }}
             onPaste={handlePaste}
-            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
         >
-            <div className="flex items-center gap-2">
+            <div className="mb-4 flex items-center gap-2">
                 <Calculator className="h-5 w-5 text-emerald-600" />
                 <h2 className="font-semibold text-slate-900">{t.title}</h2>
+                <span className="hidden text-xs text-slate-500 md:inline">— {t.basicsHint}</span>
             </div>
 
-            <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
+            <div className="grid gap-4 lg:grid-cols-12">
+                {/* Screenshot shortcut */}
+                <div className="lg:col-span-3">
+                    <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
+                </div>
 
-            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-slate-400">
-                <span className="h-px flex-1 bg-slate-200" />
-                {t.or}
-                <span className="h-px flex-1 bg-slate-200" />
-            </div>
-
-            {/* Basics: enough for a verdict */}
-            <fieldset className="space-y-3">
-                <legend className="mb-1 text-sm font-semibold text-slate-800">{t.basicsTitle}</legend>
-                <p className="-mt-1 text-[11px] text-slate-500">{t.basicsHint}</p>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {/* Basics: enough for a verdict */}
+                <fieldset className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-3 lg:col-span-9">
+                    <legend className="sr-only">{t.basicsTitle}</legend>
                     <Field label={t.currentBank}>
                         {(id) => (
                             <select id={id} value={values.currentBank} onChange={(e) => set('currentBank', e.target.value)} className={inputClass}>
@@ -151,17 +152,18 @@ export function LoanForm({
                             </select>
                         )}
                     </Field>
-                </div>
-
-                {values.currentRateType === 'FIXED' && (
                     <Field label={t.fixedRateEndDate}>
                         {(id) => (
-                            <input id={id} type="date" value={values.fixedRateEndDate} onChange={(e) => set('fixedRateEndDate', e.target.value)} className={inputClass} />
+                            <input
+                                id={id}
+                                type="date"
+                                disabled={values.currentRateType !== 'FIXED'}
+                                value={values.currentRateType === 'FIXED' ? values.fixedRateEndDate : ''}
+                                onChange={(e) => set('fixedRateEndDate', e.target.value)}
+                                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+                            />
                         )}
                     </Field>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
                     <Field label={t.remainingPrincipal}>
                         {(id) => (
                             <input id={id} type="number" inputMode="decimal" required min={20000} value={values.remainingPrincipal} onChange={num('remainingPrincipal')} className={inputClass} />
@@ -173,46 +175,47 @@ export function LoanForm({
                         )}
                     </Field>
                     <Field label={t.interestRate} hint={t.hints.interestRate}>
-                        {(id) => (
-                            <input id={id} type="number" inputMode="decimal" step="0.01" required min={1} max={20} value={values.currentInterestRatePct} onChange={num('currentInterestRatePct')} className={inputClass} />
+                        {(id, describedBy) => (
+                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.01" required min={1} max={20} value={values.currentInterestRatePct} onChange={num('currentInterestRatePct')} className={inputClass} />
                         )}
                     </Field>
                     <Field label={t.propertyValue} hint={t.hints.propertyValue}>
-                        {(id) => (
-                            <input id={id} type="number" inputMode="decimal" required min={50000} value={values.propertyValue} onChange={num('propertyValue')} className={inputClass} />
+                        {(id, describedBy) => (
+                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" required min={50000} value={values.propertyValue} onChange={num('propertyValue')} className={inputClass} />
                         )}
                     </Field>
-                </div>
+                    <div className="flex min-w-0 flex-col justify-end">
+                        <div className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs ${ltvTone}`}>
+                            <span>{t.currentLtv}</span>
+                            <span className="font-bold">{liveLtv.toFixed(1)}%</span>
+                        </div>
+                    </div>
+                    <div className="col-span-2 flex flex-col justify-end md:col-span-1">
+                        <Checkbox tone="warning" checked={values.hasGovernmentSubsidies} onChange={(v) => set('hasGovernmentSubsidies', v)}>
+                            {t.subsidiesShort}
+                        </Checkbox>
+                    </div>
+                </fieldset>
+            </div>
 
-                <div className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs ${ltvTone}`}>
-                    <span>{t.currentLtv}</span>
-                    <span className="font-bold">
-                        {liveLtv.toFixed(1)}% {liveLtv <= 80 ? t.bestOffersLtv : ''}
-                    </span>
-                </div>
+            <div className="mt-4 grid gap-3 lg:grid-cols-12 lg:items-start">
+                {/* Details: refine the result */}
+                <details className="group rounded-xl border border-slate-200 bg-slate-50/60 lg:col-span-9">
+                    <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+                        <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-500" />
+                        <span className="flex-1 text-sm">
+                            <span className="font-semibold text-slate-800">{t.detailsTitle}</span>
+                            <span className="ml-2 hidden text-xs text-slate-500 sm:inline">{t.detailsHint}</span>
+                        </span>
+                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
+                    </summary>
 
-                <Checkbox tone="warning" checked={values.hasGovernmentSubsidies} onChange={(v) => set('hasGovernmentSubsidies', v)}>
-                    {t.subsidies}
-                </Checkbox>
-            </fieldset>
-
-            {/* Details: refine the result */}
-            <details className="group rounded-xl border border-slate-200 bg-slate-50/60">
-                <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                    <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-500" />
-                    <span className="flex-1">
-                        <span className="block text-sm font-semibold text-slate-800">{t.detailsTitle}</span>
-                        <span className="block text-[11px] text-slate-500">{t.detailsHint}</span>
-                    </span>
-                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
-                </summary>
-
-                <div className="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3">
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-3 border-t border-slate-200 px-4 pb-4 pt-3 md:grid-cols-4">
                         <Field label={t.currentMargin} hint={t.hints.currentMargin}>
-                            {(id) => (
+                            {(id, describedBy) => (
                                 <input
                                     id={id}
+                                    aria-describedby={describedBy}
                                     type="text"
                                     inputMode="decimal"
                                     placeholder={t.currentMarginPlaceholder}
@@ -239,17 +242,14 @@ export function LoanForm({
                                 </select>
                             )}
                         </Field>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
                         <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance}>
-                            {(id) => (
-                                <input id={id} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={inputClass} />
+                            {(id, describedBy) => (
+                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={inputClass} />
                             )}
                         </Field>
                         <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
-                            {(id) => (
-                                <input id={id} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
+                            {(id, describedBy) => (
+                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
                             )}
                         </Field>
                         <Field label={t.propertyType}>
@@ -282,25 +282,26 @@ export function LoanForm({
                             )}
                         </Field>
                         <Field label={t.oldestAge} hint={t.hints.oldestAge}>
-                            {(id) => (
-                                <input id={id} type="number" inputMode="numeric" min={18} max={75} value={values.oldestBorrowerAge} onChange={num('oldestBorrowerAge')} className={inputClass} />
+                            {(id, describedBy) => (
+                                <input id={id} aria-describedby={describedBy} type="number" inputMode="numeric" min={18} max={75} value={values.oldestBorrowerAge} onChange={num('oldestBorrowerAge')} className={inputClass} />
                             )}
                         </Field>
+                        <div className="col-span-2 flex flex-col justify-end md:col-span-3">
+                            <Checkbox checked={values.isEcoHome} onChange={(v) => set('isEcoHome', v)}>
+                                {t.ecoHome}
+                            </Checkbox>
+                        </div>
                     </div>
+                </details>
 
-                    <Checkbox checked={values.isEcoHome} onChange={(v) => set('isEcoHome', v)}>
-                        {t.ecoHome}
-                    </Checkbox>
-                </div>
-            </details>
-
-            <button
-                type="submit"
-                disabled={isSubmitting || isParsingScreenshot}
-                className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50"
-            >
-                {isSubmitting ? t.submitting : t.submit}
-            </button>
+                <button
+                    type="submit"
+                    disabled={isSubmitting || isParsingScreenshot}
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50 lg:col-span-3"
+                >
+                    {isSubmitting ? t.submitting : t.submit}
+                </button>
+            </div>
         </form>
     );
 }

@@ -18,7 +18,7 @@ export function ScreenshotDropzone({ isParsing, feedback, onFile }: ScreenshotDr
                 const file = e.dataTransfer.files?.[0];
                 if (file) onFile(file);
             }}
-            className="rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-3.5 text-center transition hover:border-emerald-400"
+            className="flex h-full flex-col justify-center rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-3.5 text-center transition hover:border-emerald-400"
         >
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1">
                 {isParsing ? (

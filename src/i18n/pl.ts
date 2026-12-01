@@ -91,6 +91,11 @@ export const pl = {
         referenceIndices: { WIBOR_3M: 'WIBOR 3M', WIBOR_6M: 'WIBOR 6M', WIBOR_1M: 'WIBOR 1M', POLSTR_1M: 'POLSTR 1M' },
         ecoHome: 'Dom / mieszkanie energooszczędne (świadectwo EP ≤ 63)',
         subsidies: 'Kredyt z dopłatami rządowymi (np. Bezpieczny Kredyt 2%)',
+        subsidiesShort: 'Kredyt z dopłatami (np. BK 2%)',
+        summary: (principal: number, ratePct: number, months: number, bank: string) =>
+            `${bank} • ${pln(principal)} • ${ratePct.toFixed(2).replace('.', ',')}% • ${months} rat`,
+        edit: 'Zmień dane',
+        hideForm: 'Zwiń',
         submit: 'Sprawdź, czy opłaca się refinansować',
         submitting: 'Przeliczam oferty i koszty...',
     },
@@ -262,18 +267,15 @@ export const pl = {
     comparison: {
         title: 'Obecny kredyt a refinansowanie',
         subtitle: 'Symulacja na najbliższe 5 lat. Wybierz ofertę, aby porównać warianty.',
-        lockedSubtitle: 'Zysk z przeniesienia do najlepszej oferty w ciągu 5 lat.',
+        lockedSubtitle: 'Łączny koszt w ciągu 5 lat: obecny kredyt a najlepsza oferta.',
         lockedNote:
             'Po odblokowaniu: porównanie wszystkich ofert, rata miesięczna i łączny koszt, tabela „obecnie vs po zmianie” oraz koszt do końca kredytu.',
         offerChip: (rank: number, name: string | null) => (name ? `#${rank} ${name}` : `Oferta #${rank}`),
-        tabs: { savings: 'Zysk ze zmiany', cost: 'Łączny koszt', payment: 'Rata miesięczna' },
+        tabs: { cost: 'Łączny koszt', payment: 'Rata miesięczna' },
         tabHints: {
-            savings:
-                'Ile zyskujesz (lub tracisz) narastająco po zmianie banku. Start poniżej zera = jednorazowy koszt zmiany; przecięcie z zerem = moment zwrotu; koniec = zysk netto po 5 latach.',
             cost: 'Odsetki + ubezpieczenia + opłaty narastająco. Linia oferty startuje od kosztu zmiany banku — gdzie linie się przecinają, zmiana zaczyna się opłacać.',
             payment: 'Rata kapitałowo-odsetkowa + ubezpieczenia i opłaty w każdym miesiącu.',
         },
-        seriesSavings: 'Zysk narastająco',
         keyboardHint: 'Użyj strzałek, aby przeglądać miesiące',
         seriesCurrent: 'Obecny kredyt',
         seriesNew: 'Po refinansowaniu',

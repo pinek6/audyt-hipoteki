@@ -1,4 +1,4 @@
-import { AlertOctagon, Info, Sparkles } from 'lucide-react';
+import { AlertOctagon, ChevronDown, Info, Sparkles } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import type { AuditView } from '@/lib/auditView';
 import { verdictExplanation } from '@/lib/verdictText';
@@ -18,16 +18,17 @@ function StatTile({ label, value, tone = 'neutral' }: { label: string; value: st
 function Assumptions({ audit }: { audit: AuditView }) {
     if (audit.assumptions.length === 0) return null;
     return (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-white/80 p-3.5 text-xs text-slate-600">
-            <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-700">
-                <Info className="h-3.5 w-3.5" /> {pl.verdict.assumptionsTitle}
-            </p>
-            <ul className="list-disc space-y-1 pl-5">
+        <details className="group mt-4 rounded-xl border border-slate-200 bg-white/80 text-xs text-slate-600">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 font-semibold text-slate-700 [&::-webkit-details-marker]:hidden">
+                <Info className="h-3.5 w-3.5" /> {pl.verdict.assumptionsTitle} ({audit.assumptions.length})
+                <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-400 transition group-open:rotate-180" />
+            </summary>
+            <ul className="list-disc space-y-1 px-3.5 pb-3 pl-8">
                 {audit.assumptions.map((a) => (
                     <li key={a.code}>{pl.assumptions(a)}</li>
                 ))}
             </ul>
-        </div>
+        </details>
     );
 }
 

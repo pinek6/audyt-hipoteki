@@ -5,11 +5,10 @@ import { pl } from '@/i18n/pl';
 import type { MonthlyPoint } from '@/lib/refinanceEngine';
 
 /**
- * savings: cumulative saving of switching (single series, crosses zero at break-even)
- * cost:    cumulative cost of both variants
+ * cost:    cumulative cost of both variants (lines cross at break-even)
  * payment: monthly payment of both variants
  */
-export type ChartMode = 'savings' | 'cost' | 'payment';
+export type ChartMode = 'cost' | 'payment';
 
 interface ComparisonChartProps {
     mode: ChartMode;
@@ -87,17 +86,6 @@ export function ComparisonChart({ mode, current, offer, breakEvenMonths, rateRes
     const lastMonth = Math.min(current.length, offer.length) - 1;
 
     const series: Series[] = useMemo(() => {
-        if (mode === 'savings') {
-            return [
-                {
-                    key: 'new',
-                    label: t.seriesSavings,
-                    color: COLOR_NEW,
-                    dashed: false,
-                    values: offer.map((p, i) => current[i].cumulativeCost - p.cumulativeCost),
-                },
-            ];
-        }
         const pick = (p: MonthlyPoint) => (mode === 'cost' ? p.cumulativeCost : p.payment);
         return [
             { key: 'current', label: t.seriesCurrent, color: COLOR_CURRENT, dashed: true, values: current.map(pick) },
@@ -113,7 +101,10 @@ export function ComparisonChart({ mode, current, offer, breakEvenMonths, rateRes
 
     const yTicks = useMemo(() => {
         const all = series.flatMap((s) => s.values.slice(firstMonth, lastMonth + 1));
-        return niceTicks(Math.min(0, ...all), Math.max(0, ...all));
+        const lo = Math.min(0, ...all);
+        const hi = Math.max(0, ...all);
+        // A small negative start (a bonus larger than the switching costs) should not add a whole grid step below zero.
+        return niceTicks(-lo < (hi - lo) * 0.05 ? 0 : lo, hi);
     }, [series, firstMonth, lastMonth]);
     const yMin = yTicks[0];
     const yMax = yTicks[yTicks.length - 1];
@@ -159,8 +150,8 @@ export function ComparisonChart({ mode, current, offer, breakEvenMonths, rateRes
     }
 
     const month = hoverMonth !== null ? Math.min(Math.max(hoverMonth, firstMonth), lastMonth) : null;
-    const showBreakEven = mode !== 'payment' && breakEvenMonths !== null && breakEvenMonths > 0;
-    const showReset = mode !== 'cost' && rateResetMonth !== null && rateResetMonth > 0 && rateResetMonth < lastMonth;
+    const showBreakEven = mode === 'cost' && breakEvenMonths !== null && breakEvenMonths > 0;
+    const showReset = mode === 'payment' && rateResetMonth !== null && rateResetMonth > 0 && rateResetMonth < lastMonth;
 
     function verticalMarker(atMonth: number, label: string) {
         const mx = x(atMonth);
@@ -275,7 +266,7 @@ export function ComparisonChart({ mode, current, offer, breakEvenMonths, rateRes
                             key={s.key}
                             color={s.color}
                             dashed={s.dashed}
-                            value={mode === 'savings' ? signedPln(s.values[month]) : pln(s.values[month])}
+                            value={pln(s.values[month])}
                             label={s.label}
                         />
                     ))}

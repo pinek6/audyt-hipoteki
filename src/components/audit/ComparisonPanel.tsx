@@ -133,14 +133,15 @@ function LockedComparison({ audit }: { audit: AuditView }) {
                 </div>
             </div>
             <div className="space-y-2">
+                <ChartLegend />
                 <ComparisonChart
-                    mode="savings"
+                    mode="cost"
                     current={audit.currentSchedule}
                     offer={summary.schedule}
                     breakEvenMonths={summary.breakEvenMonths}
                     rateResetMonth={rateResetMonth}
                 />
-                <p className="text-[11px] leading-relaxed text-slate-500">{t.tabHints.savings}</p>
+                <p className="text-[11px] leading-relaxed text-slate-500">{t.tabHints.cost}</p>
             </div>
             <p className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -157,7 +158,7 @@ export function ComparisonPanel(props: ComparisonPanelProps) {
 function UnlockedComparison({ audit, currentInterestRate, currentRemainingMonths }: ComparisonPanelProps) {
     const offers = audit.rankedOffers.slice(0, COMPARED_OFFERS);
     const [selectedIdx, setSelectedIdx] = useState(0);
-    const [mode, setMode] = useState<ChartMode>('savings');
+    const [mode, setMode] = useState<ChartMode>('cost');
 
     const offer = offers[Math.min(selectedIdx, offers.length - 1)];
     // Audits saved before schedules existed have no chart data.
@@ -208,7 +209,7 @@ function UnlockedComparison({ audit, currentInterestRate, currentRemainingMonths
                 )}
 
                 <div className="inline-flex rounded-lg bg-slate-100 p-0.5" role="tablist">
-                    {(['savings', 'cost', 'payment'] as const).map((m) => (
+                    {(['cost', 'payment'] as const).map((m) => (
                         <button
                             key={m}
                             type="button"
@@ -226,7 +227,7 @@ function UnlockedComparison({ audit, currentInterestRate, currentRemainingMonths
             </div>
 
             <div className="space-y-2">
-                {mode !== 'savings' && <ChartLegend />}
+                <ChartLegend />
                 <ComparisonChart
                     mode={mode}
                     current={audit.currentSchedule}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ChevronDown, PhoneCall, RefreshCw, TrendingDown } from 'lucide-react';
+import { Calculator, ChevronDown, Pencil, PhoneCall, RefreshCw } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import type { AuditView } from '@/lib/auditView';
 import type { UserLoanInput } from '@/lib/refinanceEngine';
@@ -52,21 +52,39 @@ function sameValues(a: LoanFormValues, b: LoanFormValues): boolean {
 
 function EmptyState() {
     return (
-        <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-            <TrendingDown className="mb-3 h-12 w-12 text-emerald-500" />
-            <h3 className="text-lg font-semibold text-slate-800">{pl.emptyState.title}</h3>
-            <p className="mt-1 max-w-md text-sm text-slate-500">{pl.emptyState.body}</p>
-            <ol className="mt-6 grid w-full max-w-lg gap-3 text-left sm:grid-cols-3">
-                {pl.howItWorks.map((step, idx) => (
-                    <li key={step.title} className="rounded-xl bg-slate-50 p-3">
-                        <span className="mb-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                            {idx + 1}
-                        </span>
-                        <p className="text-xs font-semibold text-slate-800">{step.title}</p>
-                        <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{step.body}</p>
-                    </li>
-                ))}
-            </ol>
+        <ol className="grid gap-3 sm:grid-cols-3">
+            {pl.howItWorks.map((step, idx) => (
+                <li key={step.title} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
+                        {idx + 1}
+                    </span>
+                    <span>
+                        <span className="block text-xs font-semibold text-slate-800">{step.title}</span>
+                        <span className="block text-[11px] leading-snug text-slate-500">{step.body}</span>
+                    </span>
+                </li>
+            ))}
+        </ol>
+    );
+}
+
+/** Collapsed form after an audit: one line with the key inputs and an edit button. */
+function LoanSummaryBar({ values, onEdit }: { values: LoanFormValues; onEdit: () => void }) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+            <span className="flex min-w-0 items-center gap-2 text-sm text-slate-700">
+                <Calculator className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span className="truncate">
+                    {pl.form.summary(values.remainingPrincipal, values.currentInterestRatePct, values.remainingMonths, values.currentBank)}
+                </span>
+            </span>
+            <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+                <Pencil className="h-3.5 w-3.5" /> {pl.form.edit}
+            </button>
         </div>
     );
 }
@@ -94,6 +112,8 @@ export function AuditApp() {
     const [auditError, setAuditError] = useState<string | null>(null);
     const [session, setSession] = useState<AuditSession | null>(null);
     const [showLeadModal, setShowLeadModal] = useState(false);
+    /** After an audit the form collapses to a summary bar; this re-opens it. */
+    const [isEditing, setIsEditing] = useState(false);
     const resultsRef = useRef<HTMLElement>(null);
 
     async function handleScreenshot(file: File) {
@@ -121,15 +141,14 @@ export function AuditApp() {
     async function handleRunAudit() {
         setIsSubmitting(true);
         setAuditError(null);
-        // On mobile the results sit below the form: bring them into view right away.
-        if (window.matchMedia('(max-width: 1023px)').matches) {
-            requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-        }
         try {
             const input = toUserLoanInput(formValues);
             const res = await executeRefinanceAudit(input);
             if (res.ok) {
                 setSession({ ...res.data, input, values: formValues });
+                // The form collapses to one line, so the results start right at the top of the page.
+                setIsEditing(false);
+                requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
             } else {
                 setAuditError(actionErrorMessage(res.error));
             }
@@ -196,12 +215,25 @@ export function AuditApp() {
 
     const audit = session?.audit;
     const isStale = session !== null && !sameValues(session.values, formValues);
+    const showForm = !session || isEditing;
+    const switchingPays = audit?.verdict === 'STRONGLY_RECOMMENDED' || audit?.verdict === 'WORTH_CONSIDERING';
 
     return (
         <>
-            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:py-8 lg:grid-cols-12 lg:gap-8">
-                <section className="min-w-0 lg:col-span-5">
-                    <div className="lg:sticky lg:top-4">
+            <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:py-6">
+                {showForm ? (
+                    <div className="space-y-2">
+                        {session && (
+                            <div className="flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsEditing(false)}
+                                    className="text-xs font-medium text-slate-500 hover:text-slate-800"
+                                >
+                                    {pl.form.hideForm}
+                                </button>
+                            </div>
+                        )}
                         <LoanForm
                             values={formValues}
                             onChange={setFormValues}
@@ -212,9 +244,11 @@ export function AuditApp() {
                             onScreenshot={handleScreenshot}
                         />
                     </div>
-                </section>
+                ) : (
+                    <LoanSummaryBar values={session.values} onEdit={() => setIsEditing(true)} />
+                )}
 
-                <section ref={resultsRef} className="min-w-0 scroll-mt-4 space-y-6 lg:col-span-7" aria-live="polite">
+                <section ref={resultsRef} className="min-w-0 scroll-mt-4 space-y-5" aria-live="polite">
                     {auditError && (
                         <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
                             {auditError}
@@ -241,78 +275,83 @@ export function AuditApp() {
                                 </div>
                             )}
 
-                            <VerdictCard audit={audit} />
-                            {/* The PDF is part of the paid report. */}
-                            {audit.isUnlocked && (
-                                <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
-                            )}
-
-                            {audit.verdict === 'NOT_WORTH_IT' && (
-                                <>
-                                    {/* Not worth it today: the next step is monitoring, not buying a report. */}
-                                    <MonitoringCard
-                                        monthsUntilFixedEnds={audit.monthsUntilFixedEnds}
-                                        onSubmit={handleMonitorSubmit}
-                                    />
-
-                                    {audit.offerTeasers.length > 0 && (
-                                        <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
-                                            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
-                                                <span className="flex-1">
-                                                    <span className="block text-sm font-semibold text-slate-900">
-                                                        {pl.monitoring.details}
+                            {audit.verdict === 'SUBSIDY_BLOCKED' ? (
+                                <VerdictCard audit={audit} />
+                            ) : (
+                                <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+                                    {/* Left: the verdict and the numbers behind it. */}
+                                    <div className="min-w-0 space-y-5 lg:col-span-7">
+                                        <VerdictCard audit={audit} />
+                                        {/* The PDF is part of the paid report. */}
+                                        {audit.isUnlocked && (
+                                            <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
+                                        )}
+                                        {switchingPays && (
+                                            <ComparisonPanel
+                                                audit={audit}
+                                                currentInterestRate={session.input.currentInterestRate}
+                                                currentRemainingMonths={session.input.remainingMonths}
+                                            />
+                                        )}
+                                        {audit.verdict === 'NOT_WORTH_IT' && audit.offerTeasers.length > 0 && (
+                                            <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                                <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+                                                    <span className="flex-1">
+                                                        <span className="block text-sm font-semibold text-slate-900">{pl.monitoring.details}</span>
+                                                        <span className="block text-xs text-slate-500">{pl.monitoring.detailsHint}</span>
                                                     </span>
-                                                    <span className="block text-xs text-slate-500">
-                                                        {pl.monitoring.detailsHint}
-                                                    </span>
-                                                </span>
-                                                <ChevronDown className="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-180" />
-                                            </summary>
-                                            <div className="space-y-6 border-t border-slate-100 p-3 sm:p-4">
-                                                <ComparisonPanel
-                                                    audit={audit}
-                                                    currentInterestRate={session.input.currentInterestRate}
-                                                    currentRemainingMonths={session.input.remainingMonths}
+                                                    <ChevronDown className="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-180" />
+                                                </summary>
+                                                <div className="space-y-5 border-t border-slate-100 p-3 sm:p-4">
+                                                    <ComparisonPanel
+                                                        audit={audit}
+                                                        currentInterestRate={session.input.currentInterestRate}
+                                                        currentRemainingMonths={session.input.remainingMonths}
+                                                    />
+                                                    <OfferList audit={audit} />
+                                                </div>
+                                            </details>
+                                        )}
+                                    </div>
+
+                                    {/* Right: what to do next. */}
+                                    <div className="min-w-0 space-y-5 lg:col-span-5">
+                                        {switchingPays && (
+                                            <OfferList audit={audit}>
+                                                <div className="space-y-3 border-t border-slate-100 pt-4">
+                                                    {!audit.isUnlocked && <UnlockPanel onUnlock={handleUnlock} />}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowLeadModal(true)}
+                                                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-3 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                                                    >
+                                                        <PhoneCall className="h-4 w-4 shrink-0" />
+                                                        {pl.lead.cta}
+                                                    </button>
+                                                </div>
+                                            </OfferList>
+                                        )}
+                                        {audit.verdict === 'NOT_WORTH_IT' && (
+                                            <>
+                                                {/* Not worth it today: the next step is monitoring, not buying a report. */}
+                                                <MonitoringCard
+                                                    monthsUntilFixedEnds={audit.monthsUntilFixedEnds}
+                                                    onSubmit={handleMonitorSubmit}
                                                 />
-                                                <OfferList audit={audit} />
-                                            </div>
-                                        </details>
-                                    )}
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowLeadModal(true)}
-                                        className="flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 underline-offset-2 hover:text-emerald-700 hover:underline"
-                                    >
-                                        <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                                        {pl.monitoring.expertLink}
-                                    </button>
-                                </>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowLeadModal(true)}
+                                                    className="flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 underline-offset-2 hover:text-emerald-700 hover:underline"
+                                                >
+                                                    <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                                                    {pl.monitoring.expertLink}
+                                                </button>
+                                            </>
+                                        )}
+                                        <OfferFeedbackCard onSubmit={handleFeedbackSubmit} />
+                                    </div>
+                                </div>
                             )}
-
-                            {(audit.verdict === 'STRONGLY_RECOMMENDED' || audit.verdict === 'WORTH_CONSIDERING') && (
-                                <>
-                                    <ComparisonPanel
-                                        audit={audit}
-                                        currentInterestRate={session.input.currentInterestRate}
-                                        currentRemainingMonths={session.input.remainingMonths}
-                                    />
-                                    <OfferList audit={audit}>
-                                        <div className="space-y-3 border-t border-slate-100 pt-4">
-                                            {!audit.isUnlocked && <UnlockPanel onUnlock={handleUnlock} />}
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowLeadModal(true)}
-                                                className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-3 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
-                                            >
-                                                <PhoneCall className="h-4 w-4 shrink-0" />
-                                                {pl.lead.cta}
-                                            </button>
-                                        </div>
-                                    </OfferList>
-                                </>
-                            )}
-                            {audit.verdict !== 'SUBSIDY_BLOCKED' && <OfferFeedbackCard onSubmit={handleFeedbackSubmit} />}
                         </>
                     )}
                 </section>
