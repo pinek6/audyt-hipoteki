@@ -46,7 +46,9 @@ export function VerdictCard({ audit }: { audit: AuditView }) {
         );
     }
 
-    const best = audit.bestOffer;
+    const best = audit.summary;
+    // Full details (e.g. the golden-middle strategy) are only present once the report is unlocked.
+    const fullBest = audit.bestOffer;
     const frame =
         audit.verdict === 'STRONGLY_RECOMMENDED'
             ? 'border-emerald-300 bg-emerald-50/60'
@@ -60,7 +62,7 @@ export function VerdictCard({ audit }: { audit: AuditView }) {
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-800 shadow-xs">
                     {t.score(audit.auditScore)}
                 </span>
-                <span className="text-xs text-slate-500">{t.summary(audit.ltv, audit.rankedOffers.length)}</span>
+                <span className="text-xs text-slate-500">{t.summary(audit.ltv, audit.offerTeasers.length)}</span>
             </div>
 
             <h2 className="mt-3 text-2xl font-extrabold text-slate-900">{t.titles[audit.verdict]}</h2>
@@ -96,15 +98,15 @@ export function VerdictCard({ audit }: { audit: AuditView }) {
                 </div>
             )}
 
-            {best && best.goldenMiddleMonthsSaved > 6 && (
+            {fullBest && fullBest.goldenMiddleMonthsSaved > 6 && (
                 <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-white/90 p-3.5 text-xs text-slate-700">
                     <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <div>
                         {(() => {
                             const g = t.goldenMiddle(
                                 audit.currentFirstMonthInstallment,
-                                best.firstMonthInstallment,
-                                best.goldenMiddleMonthsSaved
+                                fullBest.firstMonthInstallment,
+                                fullBest.goldenMiddleMonthsSaved
                             );
                             return (
                                 <>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, Lock, Unlock } from 'lucide-react';
 import { pl } from '@/i18n/pl';
-import type { AuditView, OfferView } from '@/lib/auditView';
+import type { AuditView, OfferTeaser, OfferView } from '@/lib/auditView';
 
 const TOP_OFFERS_COUNT = 3;
 const { pln, pct } = pl.format;
@@ -93,6 +93,36 @@ function OfferCard({ offer, rank, isUnlocked }: { offer: OfferView; rank: number
     );
 }
 
+/** Locked view: rank, rate type and 5-year net savings only — details come with the paid report. */
+function LockedOffers({ teasers }: { teasers: OfferTeaser[] }) {
+    const t = pl.offers;
+    return (
+        <div className="space-y-2">
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {teasers.map((offer) => (
+                    <li key={offer.rank} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div>
+                            <span className="block text-[11px] font-semibold text-emerald-700">{t.rank(offer.rank)}</span>
+                            <span className="text-sm font-bold text-slate-900">{t.hiddenName(offer.rank, offer.rateType)}</span>
+                        </div>
+                        <div className="text-right">
+                            <span className="block text-[11px] text-slate-500">{pl.verdict.netSavings5Y}</span>
+                            <span className={`text-sm font-bold ${offer.netSavings5Y > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                                {offer.netSavings5Y > 0 ? '+' : ''}
+                                {pln(offer.netSavings5Y)}
+                            </span>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            <p className="flex items-start gap-2 text-xs text-slate-500">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {t.lockedDetails}
+            </p>
+        </div>
+    );
+}
+
 export function OfferList({ audit, children }: { audit: AuditView; children?: ReactNode }) {
     const t = pl.offers;
     return (
@@ -110,11 +140,15 @@ export function OfferList({ audit, children }: { audit: AuditView; children?: Re
                 )}
             </div>
 
-            <div className="space-y-3">
-                {audit.rankedOffers.slice(0, TOP_OFFERS_COUNT).map((offer, idx) => (
-                    <OfferCard key={offer.offerId} offer={offer} rank={idx + 1} isUnlocked={audit.isUnlocked} />
-                ))}
-            </div>
+            {audit.isUnlocked ? (
+                <div className="space-y-3">
+                    {audit.rankedOffers.slice(0, TOP_OFFERS_COUNT).map((offer, idx) => (
+                        <OfferCard key={offer.offerId} offer={offer} rank={idx + 1} isUnlocked />
+                    ))}
+                </div>
+            ) : (
+                <LockedOffers teasers={audit.offerTeasers.slice(0, TOP_OFFERS_COUNT)} />
+            )}
 
             {audit.isUnlocked && audit.rejections.length > 0 && (
                 <details className="text-xs text-slate-600">

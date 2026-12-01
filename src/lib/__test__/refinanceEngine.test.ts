@@ -242,7 +242,19 @@ describe('auditView - paywall redaction', () => {
         expect(serialized).not.toContain('ing-fixed-5y');
         expect(view.rejections).toHaveLength(0);
         expect(view.rejectedCount).toBe(result.rejections.length);
-        expect(view.bestOffer?.netSavings5Y).toBe(result.bestOffer?.netSavings5Y);
+        expect(view.summary?.netSavings5Y).toBe(result.bestOffer?.netSavings5Y);
+    });
+
+    it('sends only the teaser while locked: no rates, margins, installments or details', () => {
+        const view = toAuditView(result, false);
+        const serialized = JSON.stringify(view);
+        for (const field of ['nominalRate', 'marginAfterFixed', 'firstMonthInstallment', 'switchingCostBreakdown', 'netSavingsLifetime', 'goldenMiddle', 'notesForUser', 'sourceUrl']) {
+            expect(serialized).not.toContain(field);
+        }
+        expect(view.bestOffer).toBeNull();
+        expect(view.rankedOffers).toEqual([]);
+        expect(view.offerTeasers.map((o) => o.rank)).toEqual(result.rankedOffers.map((_, i) => i + 1));
+        expect(view.summary?.schedule).toHaveLength(61);
     });
 
     it('returns the full data once unlocked', () => {

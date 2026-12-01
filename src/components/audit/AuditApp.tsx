@@ -255,7 +255,7 @@ export function AuditApp() {
                                         onSubmit={handleMonitorSubmit}
                                     />
 
-                                    {audit.rankedOffers.length > 0 && (
+                                    {audit.offerTeasers.length > 0 && (
                                         <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
                                             <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
                                                 <span className="flex-1">

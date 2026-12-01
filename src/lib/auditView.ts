@@ -1,67 +1,78 @@
-import type { AuditResult, OfferRejection, OfferSimulation, OfferWarning } from './refinanceEngine';
+import type { AuditResult, MonthlyPoint, OfferRateType, OfferSimulation } from './refinanceEngine';
+
+/** Headline figures of the best offer — the free teaser shown before unlocking. */
+export interface BestOfferSummary {
+    rateType: OfferRateType;
+    netSavings5Y: number;
+    monthlySavingFirstMonth: number;
+    switchingCostTotal: number;
+    breakEvenMonths: number | null;
+    /** Month 0-60 schedule, for the free "Zysk ze zmiany" chart. */
+    schedule: MonthlyPoint[];
+}
+
+/** What a locked report shows per offer: its rank, rate type and 5-year net savings — nothing else. */
+export interface OfferTeaser {
+    rank: number;
+    rateType: OfferRateType;
+    netSavings5Y: number;
+}
+
+export type OfferView = OfferSimulation;
 
 /**
- * Offer as sent to the browser. While the report is locked, every field that could identify the
- * bank is stripped on the server, so the paywall cannot be bypassed through DevTools.
+ * Audit as sent to the browser. While the report is locked the server sends only the teaser
+ * (verdict, headline figures, ranking without details), so nothing paid can be read in DevTools.
  */
-export type OfferView = Omit<OfferSimulation, 'bankName' | 'offerName' | 'notesForUser' | 'sourceName' | 'sourceUrl'> & {
-    bankName: string | null;
-    offerName: string | null;
-    notesForUser: string | null;
-    sourceName: string | null;
-    sourceUrl: string | null;
-};
-
-export type AuditView = Omit<AuditResult, 'bestOffer' | 'rankedOffers' | 'rejections'> & {
+export type AuditView = Omit<AuditResult, 'bestOffer' | 'rankedOffers' | 'rejections' | 'longTermAlternative'> & {
     isUnlocked: boolean;
+    summary: BestOfferSummary | null;
+    offerTeasers: OfferTeaser[];
+    /** Full details — only when unlocked. */
     bestOffer: OfferView | null;
     rankedOffers: OfferView[];
-    rejections: OfferRejection[];
+    longTermAlternative: AuditResult['longTermAlternative'];
+    rejections: AuditResult['rejections'];
     rejectedCount: number;
 };
 
-/** Warnings that do not reveal which bank the offer belongs to. */
-const ANONYMOUS_WARNING_CODES: ReadonlySet<OfferWarning['code']> = new Set([
-    'TERM_SHORTENED_FOR_AGE',
-    'JDG_MIN_MONTHS',
-    'PARTLY_ESTIMATED_DATA',
-]);
-
-function redactedId(rank: number): string {
-    return `offer-${rank + 1}`;
-}
-
-function redactOffer(offer: OfferSimulation, rank: number): OfferView {
+function toSummary(best: OfferSimulation | null | undefined): BestOfferSummary | null {
+    if (!best) return null;
     return {
-        ...offer,
-        offerId: redactedId(rank),
-        bankName: null,
-        offerName: null,
-        notesForUser: null,
-        sourceName: null,
-        sourceUrl: null,
-        warnings: offer.warnings.filter((w) => ANONYMOUS_WARNING_CODES.has(w.code)),
+        rateType: best.rateType,
+        netSavings5Y: best.netSavings5Y,
+        monthlySavingFirstMonth: best.monthlySavingFirstMonth,
+        switchingCostTotal: best.switchingCostTotal,
+        breakEvenMonths: best.breakEvenMonths,
+        schedule: best.schedule,
     };
 }
 
 export function toAuditView(result: AuditResult, isUnlocked: boolean): AuditView {
-    const rankedOffers = isUnlocked
-        ? result.rankedOffers
-        : result.rankedOffers.map((offer, idx) => redactOffer(offer, idx));
+    const ranked = result.rankedOffers ?? [];
+    const base = {
+        ...result,
+        isUnlocked,
+        summary: toSummary(result.bestOffer),
+        offerTeasers: ranked.map((o, idx) => ({ rank: idx + 1, rateType: o.rateType, netSavings5Y: o.netSavings5Y })),
+        rejectedCount: (result.rejections ?? []).length,
+    };
 
-    let longTermAlternative = result.longTermAlternative ?? null;
-    if (longTermAlternative && !isUnlocked) {
-        const rank = result.rankedOffers.findIndex((o) => o.offerId === longTermAlternative!.offerId);
-        longTermAlternative = rank >= 0 ? { ...longTermAlternative, offerId: redactedId(rank) } : null;
+    if (isUnlocked) {
+        return {
+            ...base,
+            bestOffer: result.bestOffer ?? null,
+            rankedOffers: ranked,
+            longTermAlternative: result.longTermAlternative ?? null,
+            rejections: result.rejections ?? [],
+        };
     }
 
     return {
-        ...result,
-        isUnlocked,
-        rankedOffers,
-        bestOffer: rankedOffers[0] ?? null,
-        longTermAlternative,
-        rejections: isUnlocked ? (result.rejections ?? []) : [],
-        rejectedCount: (result.rejections ?? []).length,
+        ...base,
+        bestOffer: null,
+        rankedOffers: [],
+        longTermAlternative: null,
+        rejections: [],
     };
 }

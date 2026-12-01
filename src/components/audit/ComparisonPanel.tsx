@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { LineChart } from 'lucide-react';
+import { LineChart, Lock } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import type { AuditView, OfferView } from '@/lib/auditView';
 import { ChartLegend, ComparisonChart, type ChartMode } from './ComparisonChart';
@@ -116,7 +116,45 @@ function ComparisonTable({
     );
 }
 
-export function ComparisonPanel({ audit, currentInterestRate, currentRemainingMonths }: ComparisonPanelProps) {
+/** Free teaser: only the cumulative-saving chart for the best offer; the rest is part of the paid report. */
+function LockedComparison({ audit }: { audit: AuditView }) {
+    const summary = audit.summary;
+    if (!summary || !audit.currentSchedule || !summary.schedule) return null;
+    const rateResetMonth =
+        audit.monthsUntilFixedEnds !== null && audit.monthsUntilFixedEnds < HORIZON_MONTHS ? audit.monthsUntilFixedEnds : null;
+
+    return (
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-start gap-2.5">
+                <LineChart className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <div>
+                    <h3 className="font-bold text-slate-900">{t.title}</h3>
+                    <p className="text-xs text-slate-500">{t.lockedSubtitle}</p>
+                </div>
+            </div>
+            <div className="space-y-2">
+                <ComparisonChart
+                    mode="savings"
+                    current={audit.currentSchedule}
+                    offer={summary.schedule}
+                    breakEvenMonths={summary.breakEvenMonths}
+                    rateResetMonth={rateResetMonth}
+                />
+                <p className="text-[11px] leading-relaxed text-slate-500">{t.tabHints.savings}</p>
+            </div>
+            <p className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {t.lockedNote}
+            </p>
+        </section>
+    );
+}
+
+export function ComparisonPanel(props: ComparisonPanelProps) {
+    return props.audit.isUnlocked ? <UnlockedComparison {...props} /> : <LockedComparison audit={props.audit} />;
+}
+
+function UnlockedComparison({ audit, currentInterestRate, currentRemainingMonths }: ComparisonPanelProps) {
     const offers = audit.rankedOffers.slice(0, COMPARED_OFFERS);
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [mode, setMode] = useState<ChartMode>('savings');

@@ -193,6 +193,8 @@ export const pl = {
         title: 'Top dopasowane oferty rynkowe',
         unlocked: 'Pełny raport odblokowany',
         locked: 'Nazwy banków ukryte',
+        lockedDetails:
+            'Nazwy banków, oprocentowanie i marże, raty, pełny rozkład kosztów, haczyki i notatki audytora oraz raport PDF — po odblokowaniu.',
         rank: (n: number) => `#${n} REKOMENDACJA`,
         hiddenName: (n: number, rateType: OfferRateType) => `Bank #${n} (${pl.offers.rateTypeLabel(rateType)})`,
         rateTypeLabel: (rateType: OfferRateType) =>
@@ -260,6 +262,9 @@ export const pl = {
     comparison: {
         title: 'Obecny kredyt a refinansowanie',
         subtitle: 'Symulacja na najbliższe 5 lat. Wybierz ofertę, aby porównać warianty.',
+        lockedSubtitle: 'Zysk z przeniesienia do najlepszej oferty w ciągu 5 lat.',
+        lockedNote:
+            'Po odblokowaniu: porównanie wszystkich ofert, rata miesięczna i łączny koszt, tabela „obecnie vs po zmianie” oraz koszt do końca kredytu.',
         offerChip: (rank: number, name: string | null) => (name ? `#${rank} ${name}` : `Oferta #${rank}`),
         tabs: { savings: 'Zysk ze zmiany', cost: 'Łączny koszt', payment: 'Rata miesięczna' },
         tabHints: {
