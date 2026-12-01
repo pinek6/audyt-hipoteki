@@ -9,7 +9,10 @@ function StatTile({ label, value, tone = 'neutral' }: { label: string; value: st
     const color = tone === 'good' ? 'text-emerald-600' : tone === 'bad' ? 'text-red-600' : 'text-slate-900';
     return (
         <div className="rounded-xl border border-slate-200/80 bg-white p-3">
-            <p className="text-xs text-slate-500">{label}</p>
+            {/* One line: tiles keep the same height and values stay aligned. */}
+            <p className="truncate whitespace-nowrap text-xs text-slate-500" title={label}>
+                {label}
+            </p>
             <p className={`mt-1 text-lg font-bold ${color}`}>{value}</p>
         </div>
     );
