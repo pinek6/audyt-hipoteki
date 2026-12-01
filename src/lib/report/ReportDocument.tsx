@@ -289,10 +289,7 @@ function Offers({ audit }: { audit: AuditView }) {
     const offers = audit.rankedOffers.slice(0, 3);
     return (
         <View style={s.section}>
-            <View wrap={false} minPresenceAhead={90}>
-                <Text style={s.h2}>{t.sections.offers}</Text>
-                {!audit.isUnlocked && <Text style={[s.callout, { marginBottom: 6 }]}>{t.lockedNote}</Text>}
-            </View>
+            <Text style={s.h2}>{t.sections.offers}</Text>
             {offers.map((offer, idx) => (
                 <View key={offer.offerId} style={s.offer} wrap={false}>
                     <View style={s.offerHead}>

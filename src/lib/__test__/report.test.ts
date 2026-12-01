@@ -34,10 +34,9 @@ function reportFor(input: UserLoanInput, unlocked: boolean): ReportData {
 }
 
 const SCENARIOS: [string, UserLoanInput, boolean][] = [
-    ['strong-unlocked', INPUT, true],
-    ['strong-locked', INPUT, false],
-    ['not-worth-it', { ...INPUT, currentInterestRate: 0.035, fixedRateEndDate: '2028-06-01', referenceDate: '2026-12-01' }, false],
-    ['subsidy', { ...INPUT, hasGovernmentSubsidies: true }, false],
+    ['strong', INPUT, true],
+    ['not-worth-it', { ...INPUT, currentInterestRate: 0.035, fixedRateEndDate: '2028-06-01', referenceDate: '2026-12-01' }, true],
+    ['subsidy', { ...INPUT, hasGovernmentSubsidies: true }, true],
 ];
 
 describe('PDF report', () => {
@@ -48,15 +47,6 @@ describe('PDF report', () => {
         expect(pdf.length).toBeGreaterThan(10_000);
         // Set REPORT_PREVIEW_DIR to inspect the generated files.
         if (process.env.REPORT_PREVIEW_DIR) writeFileSync(join(process.env.REPORT_PREVIEW_DIR, `${name}.pdf`), pdf);
-    }, 30_000);
-
-    it('never puts bank names into a locked report', async () => {
-        const element = createElement(ReportDocument, { data: reportFor(INPUT, false) }) as unknown as ReactElement<DocumentProps>;
-        const pdf = (await renderToBuffer(element)).toString('latin1');
-        // Text in react-pdf output is glyph-encoded, so check the source data instead of the bytes.
-        const data = reportFor(INPUT, false);
-        expect(JSON.stringify(data.audit.rankedOffers)).not.toContain('Pekao');
-        expect(pdf.startsWith('%PDF-')).toBe(true);
     }, 30_000);
 });
 
@@ -70,12 +60,12 @@ describe('report recommendations', () => {
     });
 
     it('recommends monitoring and a revisit before the fixed rate ends when it does not pay off', () => {
-        const recs = buildRecommendations(reportFor(SCENARIOS[2][1], false).audit);
+        const recs = buildRecommendations(reportFor(SCENARIOS[1][1], true).audit);
         expect(recs[0].code).toBe('ENABLE_MONITORING');
         expect(recs).toContainEqual({ code: 'REVISIT_BEFORE_FIXED_END', months: 14 });
     });
 
     it('tells subsidised borrowers to keep the subsidy', () => {
-        expect(buildRecommendations(reportFor(SCENARIOS[3][1], false).audit)[0].code).toBe('KEEP_SUBSIDY');
+        expect(buildRecommendations(reportFor(SCENARIOS[2][1], true).audit)[0].code).toBe('KEEP_SUBSIDY');
     });
 });

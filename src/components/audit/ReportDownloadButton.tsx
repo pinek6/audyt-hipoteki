@@ -10,7 +10,7 @@ interface ReportDownloadButtonProps {
     accessToken: string;
 }
 
-/** The server decides what the PDF contains (bank names only once the report is unlocked). */
+/** Shown only for unlocked audits; the server enforces the same rule. */
 export function ReportDownloadButton({ auditId, accessToken }: ReportDownloadButtonProps) {
     const [isPending, setIsPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,13 @@ export function ReportDownloadButton({ auditId, accessToken }: ReportDownloadBut
             });
             if (!res.ok) {
                 const json = (await res.json().catch(() => null)) as { error?: ReportErrorCode } | null;
-                setError(json?.error === 'RATE_LIMITED' ? pl.actionErrors.RATE_LIMITED : pl.report.downloadError);
+                setError(
+                    json?.error === 'RATE_LIMITED'
+                        ? pl.actionErrors.RATE_LIMITED
+                        : json?.error === 'LOCKED'
+                          ? pl.report.locked
+                          : pl.report.downloadError
+                );
                 return;
             }
             const blob = await res.blob();

@@ -11,15 +11,15 @@ import { pl } from '@/i18n/pl';
 
 export const maxDuration = 30;
 
-export type ReportErrorCode = 'INVALID_INPUT' | 'RATE_LIMITED' | 'NOT_FOUND' | 'RENDER_FAILED';
+export type ReportErrorCode = 'INVALID_INPUT' | 'RATE_LIMITED' | 'NOT_FOUND' | 'LOCKED' | 'RENDER_FAILED';
 
 function errorResponse(error: ReportErrorCode, status: number) {
     return NextResponse.json({ success: false, error }, { status });
 }
 
 /**
- * Builds the PDF report for an audit the caller owns. Everything comes from the stored audit,
- * and bank names are included only if the report was unlocked (same paywall as the web view).
+ * Builds the PDF report for an audit the caller owns. The PDF is part of the paid report, so it is
+ * only available once the audit has been unlocked. Everything comes from the stored audit.
  */
 export async function POST(req: NextRequest) {
     let body: unknown;
@@ -44,12 +44,13 @@ export async function POST(req: NextRequest) {
     if (error || !row || !accessTokenMatches(parsed.data.accessToken, row.access_token_hash)) {
         return errorResponse('NOT_FOUND', 404);
     }
+    if (!row.is_paid_unlocked) return errorResponse('LOCKED', 403);
 
     const createdAt = new Date(row.created_at);
     const data: ReportData = {
         reportId: String(row.id).slice(0, 8).toUpperCase(),
         createdAt,
-        audit: toAuditView(row.full_simulation_result as AuditResult, Boolean(row.is_paid_unlocked)),
+        audit: toAuditView(row.full_simulation_result as AuditResult, true),
         input: {
             currentBank: row.current_bank ?? '—',
             remainingPrincipal: Number(row.remaining_principal),

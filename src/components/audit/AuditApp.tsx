@@ -230,10 +230,10 @@ export function AuditApp() {
                             )}
 
                             <VerdictCard audit={audit} />
-                            <ReportDownloadButton
-                                auditId={session.auditId}
-                                accessToken={session.accessToken}
-                            />
+                            {/* The PDF is part of the paid report. */}
+                            {audit.isUnlocked && (
+                                <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
+                            )}
 
                             {audit.verdict === 'NOT_WORTH_IT' && (
                                 <>

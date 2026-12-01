@@ -291,12 +291,11 @@ export const pl = {
         download: 'Pobierz raport PDF',
         downloading: 'Przygotowuję PDF...',
         downloadError: 'Nie udało się wygenerować raportu. Spróbuj ponownie.',
+        locked: 'Raport PDF jest dostępny po odblokowaniu pełnego raportu.',
         fileName: (date: string) => `audyt-refinansowania-${date}.pdf`,
         brand: 'Audytor Refinansowania',
         title: 'Raport z audytu kredytu hipotecznego',
         meta: (date: string, id: string) => `Data audytu: ${date} • Nr raportu: ${id}`,
-        lockedNote:
-            'Nazwy banków są ukryte — odblokuj pełny raport w aplikacji, aby zobaczyć banki, analizę haczyków i pełne porównanie.',
         sections: {
             summary: 'Podsumowanie',
             currentLoan: 'Twój obecny kredyt',
@@ -382,7 +381,7 @@ export const pl = {
         { title: 'Zobacz werdykt', body: 'Zysk netto w 5 lat, próg zwrotu i wykres porównawczy.' },
     ],
     unlock: {
-        title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów ubezpieczeń i listę haczyków',
+        title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów, listę haczyków i raport PDF z rekomendacjami',
         betaHint: 'Wersja beta dla testów: wpisz kod START, aby odblokować raport za 0 zł (docelowo 39 zł).',
         placeholder: 'Wpisz kod np. START',
         button: 'Odblokuj raport',
