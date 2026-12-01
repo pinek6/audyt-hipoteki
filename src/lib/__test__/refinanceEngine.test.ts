@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runRefinanceAudit, BankOffer, UserLoanInput } from '../refinanceEngine';
 import { toAuditView } from '../auditView';
-import { parseScreenshotExtraction, userLoanInputSchema } from '../validation';
+import { parseScreenshotExtraction, rateMonitorSchema, userLoanInputSchema } from '../validation';
 
 const MOCK_OFFERS: BankOffer[] = [
     {
@@ -320,5 +320,29 @@ describe('refinanceEngine - comparison chart schedule', () => {
             expect(offer.schedule[be].cumulativeCost).toBeLessThanOrEqual(res.currentSchedule[be].cumulativeCost + 0.05);
             expect(offer.schedule[be - 1].cumulativeCost).toBeGreaterThan(res.currentSchedule[be - 1].cumulativeCost);
         }
+    });
+});
+
+describe('validation - rate monitor sign-up', () => {
+    const valid = {
+        auditId: '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e',
+        accessToken: 'x'.repeat(43),
+        email: '  Jan.Kowalski@Example.com ',
+        minNetSavings5y: 10000,
+        consentGiven: true,
+    };
+
+    it('accepts a valid sign-up and normalises the e-mail', () => {
+        const parsed = rateMonitorSchema.safeParse(valid);
+        expect(parsed.success).toBe(true);
+        expect(parsed.data?.email).toBe('jan.kowalski@example.com');
+    });
+
+    it.each([
+        ['missing consent', { consentGiven: false }],
+        ['invalid e-mail', { email: 'not-an-email' }],
+        ['threshold outside the offered list', { minNetSavings5y: 1 }],
+    ])('rejects %s', (_label, patch) => {
+        expect(rateMonitorSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
     });
 });

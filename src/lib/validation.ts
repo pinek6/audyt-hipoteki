@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MONITOR_SAVINGS_THRESHOLDS } from './monitoring';
 
 const isoDate = z
     .string()
@@ -46,6 +47,19 @@ export const partnerLeadSchema = z.object({
         .pipe(z.string().regex(/^(\+?\d{9,15})$/)),
     userEmail: z.email().max(200).optional(),
     preferredContactTime: z.string().trim().max(40).optional(),
+    consentGiven: z.literal(true),
+});
+
+
+export const rateMonitorSchema = z.object({
+    auditId: uuid,
+    accessToken,
+    email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .pipe(z.email().max(200)),
+    minNetSavings5y: z.union(MONITOR_SAVINGS_THRESHOLDS.map((v) => z.literal(v))),
     consentGiven: z.literal(true),
 });
 

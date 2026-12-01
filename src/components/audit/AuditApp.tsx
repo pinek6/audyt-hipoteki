@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { PhoneCall, RefreshCw, TrendingDown } from 'lucide-react';
+import { ChevronDown, PhoneCall, RefreshCw, TrendingDown } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import type { AuditView } from '@/lib/auditView';
 import type { UserLoanInput } from '@/lib/refinanceEngine';
@@ -10,6 +10,7 @@ import {
     type ActionErrorCode,
     executeRefinanceAudit,
     submitPartnerLead,
+    subscribeRateMonitor,
     unlockAuditWithPromoCode,
 } from '@/app/actions/auditActions';
 import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
@@ -19,6 +20,7 @@ import { ComparisonPanel } from './ComparisonPanel';
 import { OfferList } from './OfferList';
 import { UnlockPanel } from './UnlockPanel';
 import { LeadModal, type LeadFormData } from './LeadModal';
+import { MonitoringCard, type MonitoringFormData } from './MonitoringCard';
 import {
     DEFAULT_LOAN_FORM_VALUES,
     type LoanFormValues,
@@ -165,6 +167,20 @@ export function AuditApp() {
         }
     }
 
+    async function handleMonitorSubmit(data: MonitoringFormData): Promise<string | null> {
+        if (!session) return pl.actionErrors.NOT_FOUND;
+        try {
+            const res = await subscribeRateMonitor({
+                auditId: session.auditId,
+                accessToken: session.accessToken,
+                ...data,
+            });
+            return res.ok ? null : actionErrorMessage(res.error);
+        } catch {
+            return pl.unexpectedError;
+        }
+    }
+
     const audit = session?.audit;
     const isStale = session !== null && !sameValues(session.values, formValues);
 
@@ -214,7 +230,50 @@ export function AuditApp() {
 
                             <VerdictCard audit={audit} />
 
-                            {audit.verdict !== 'SUBSIDY_BLOCKED' && (
+                            {audit.verdict === 'NOT_WORTH_IT' && (
+                                <>
+                                    {/* Not worth it today: the next step is monitoring, not buying a report. */}
+                                    <MonitoringCard
+                                        monthsUntilFixedEnds={audit.monthsUntilFixedEnds}
+                                        onSubmit={handleMonitorSubmit}
+                                    />
+
+                                    {audit.rankedOffers.length > 0 && (
+                                        <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+                                                <span className="flex-1">
+                                                    <span className="block text-sm font-semibold text-slate-900">
+                                                        {pl.monitoring.details}
+                                                    </span>
+                                                    <span className="block text-xs text-slate-500">
+                                                        {pl.monitoring.detailsHint}
+                                                    </span>
+                                                </span>
+                                                <ChevronDown className="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-180" />
+                                            </summary>
+                                            <div className="space-y-6 border-t border-slate-100 p-3 sm:p-4">
+                                                <ComparisonPanel
+                                                    audit={audit}
+                                                    currentInterestRate={session.input.currentInterestRate}
+                                                    currentRemainingMonths={session.input.remainingMonths}
+                                                />
+                                                <OfferList audit={audit} />
+                                            </div>
+                                        </details>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowLeadModal(true)}
+                                        className="flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 underline-offset-2 hover:text-emerald-700 hover:underline"
+                                    >
+                                        <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                                        {pl.monitoring.expertLink}
+                                    </button>
+                                </>
+                            )}
+
+                            {(audit.verdict === 'STRONGLY_RECOMMENDED' || audit.verdict === 'WORTH_CONSIDERING') && (
                                 <>
                                     <ComparisonPanel
                                         audit={audit}

@@ -3,7 +3,7 @@
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { BankOffer, runRefinanceAudit, AuditResult } from '@/lib/refinanceEngine';
 import { AuditView, toAuditView } from '@/lib/auditView';
-import { userLoanInputSchema, unlockRequestSchema, partnerLeadSchema } from '@/lib/validation';
+import { userLoanInputSchema, unlockRequestSchema, partnerLeadSchema, rateMonitorSchema } from '@/lib/validation';
 import {
     RATE_LIMITS,
     accessTokenMatches,
@@ -11,7 +11,7 @@ import {
     generateAccessToken,
     isValidPromoCode,
 } from '@/lib/security';
-import { CONSENT_VERSION, pl } from '@/i18n/pl';
+import { CONSENT_VERSION, MONITOR_CONSENT_VERSION, pl } from '@/i18n/pl';
 
 export type ActionErrorCode =
     | 'INVALID_INPUT'
@@ -197,6 +197,52 @@ export async function submitPartnerLead(rawRequest: unknown): Promise<ActionResu
 
     if (error) {
         console.error('Failed to save partner lead:', error.message);
+        return { ok: false, error: 'SAVE_FAILED' };
+    }
+
+    return { ok: true, data: null };
+}
+
+/** Break-even ceiling for monitoring alerts; matches the "worth considering" verdict threshold. */
+const MONITOR_MAX_BREAK_EVEN_MONTHS = 24;
+
+/**
+ * "Strażnik Stóp" sign-up: stores the e-mail and alert threshold for an audit the caller owns.
+ * Re-submitting for the same audit and e-mail updates the threshold.
+ */
+export async function subscribeRateMonitor(rawRequest: unknown): Promise<ActionResult<null>> {
+    const parsed = rateMonitorSchema.safeParse(rawRequest);
+    if (!parsed.success) {
+        const consentMissing = parsed.error.issues.some((issue) => issue.path[0] === 'consentGiven');
+        return { ok: false, error: consentMissing ? 'CONSENT_REQUIRED' : 'INVALID_INPUT' };
+    }
+    const request = parsed.data;
+
+    if (!(await consumeRateLimit(RATE_LIMITS.monitor))) return { ok: false, error: 'RATE_LIMITED' };
+
+    const audit = await loadOwnedAudit(request.auditId, request.accessToken);
+    if (!audit) return { ok: false, error: 'NOT_FOUND' };
+
+    const now = new Date().toISOString();
+    const { error } = await getSupabaseAdmin()
+        .from('rate_monitors')
+        .upsert(
+            {
+                audit_id: request.auditId,
+                email: request.email,
+                target_min_net_savings_5y: request.minNetSavings5y,
+                target_max_break_even_months: MONITOR_MAX_BREAK_EVEN_MONTHS,
+                is_active: true,
+                consent_text: pl.monitoring.consentText,
+                consent_version: MONITOR_CONSENT_VERSION,
+                consent_at: now,
+                updated_at: now,
+            },
+            { onConflict: 'audit_id,email' }
+        );
+
+    if (error) {
+        console.error('Failed to save rate monitor:', error.message);
         return { ok: false, error: 'SAVE_FAILED' };
     }
 

@@ -13,6 +13,8 @@ import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
 
 /** Bump whenever consentText changes, so stored consents can be traced to the exact wording. */
 export const CONSENT_VERSION = '2026-12-01';
+/** Same rule for the monitoring consent text. */
+export const MONITOR_CONSENT_VERSION = '2026-12-01';
 
 const pln = (value: number) => `${Math.round(value).toLocaleString('pl-PL')} zł`;
 const pct = (value: number, digits = 2) => `${(value * 100).toFixed(digits).replace('.', ',')}%`;
@@ -259,6 +261,30 @@ export const pl = {
             term: 'Okres spłaty',
         },
         termValue: (months: number) => yearsAndMonthsPl(months),
+    },
+    monitoring: {
+        eyebrow: 'Strażnik Stóp • bezpłatnie',
+        title: 'Powiadomimy Cię, gdy refinansowanie zacznie się opłacać',
+        intro: 'Dziś zmiana banku Ci się nie zwróci. Rynek jednak się zmienia — RPP obniża stopy, banki wprowadzają promocje i premie za przeniesienie kredytu.',
+        bullets: [
+            'Co miesiąc przeliczymy Twój kredyt na aktualnych ofertach banków.',
+            'Napiszemy tylko wtedy, gdy zysk netto przekroczy wybrany próg — zero spamu.',
+            'Wypiszesz się jednym kliknięciem z każdej wiadomości.',
+        ],
+        fixedEndReminder: (months: number) =>
+            `Twoja stała stopa kończy się za ${monthsPl(months)} — przypomnimy Ci o tym z wyprzedzeniem, zanim bank zaproponuje aneks.`,
+        email: 'Adres e-mail',
+        emailPlaceholder: 'np. jan@example.com',
+        threshold: 'Powiadom mnie, gdy zysk netto w 5 lat przekroczy',
+        consentText:
+            'Wyrażam zgodę na otrzymywanie na podany adres e-mail powiadomień o opłacalności refinansowania mojego kredytu (Strażnik Stóp). Zgodę mogę wycofać w każdej chwili.',
+        submit: 'Włącz powiadomienia',
+        submitting: 'Zapisuję...',
+        success: (email: string) =>
+            `Gotowe! Strażnik Stóp czuwa. Napiszemy na ${email}, gdy refinansowanie zacznie się opłacać.`,
+        details: 'Pokaż szczegóły wyliczeń',
+        detailsHint: 'Wykres, porównanie i oferty, które sprawdziliśmy',
+        expertLink: 'Chcesz negocjować obniżkę marży w obecnym banku? Porozmawiaj z ekspertem (0 zł)',
     },
     stale: 'Zmieniłeś dane — wynik dotyczy poprzednich parametrów.',
     recalculate: 'Przelicz ponownie',
