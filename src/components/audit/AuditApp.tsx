@@ -9,6 +9,7 @@ import type { ScreenshotExtraction } from '@/lib/validation';
 import {
     type ActionErrorCode,
     executeRefinanceAudit,
+    submitOfferFeedback,
     submitPartnerLead,
     subscribeRateMonitor,
     unlockAuditWithPromoCode,
@@ -22,6 +23,7 @@ import { UnlockPanel } from './UnlockPanel';
 import { LeadModal, type LeadFormData } from './LeadModal';
 import { MonitoringCard, type MonitoringFormData } from './MonitoringCard';
 import { ReportDownloadButton } from './ReportDownloadButton';
+import { OfferFeedbackCard, type OfferFeedbackData } from './OfferFeedbackCard';
 import {
     DEFAULT_LOAN_FORM_VALUES,
     type LoanFormValues,
@@ -182,6 +184,16 @@ export function AuditApp() {
         }
     }
 
+    async function handleFeedbackSubmit(data: OfferFeedbackData): Promise<string | null> {
+        if (!session) return pl.actionErrors.NOT_FOUND;
+        try {
+            const res = await submitOfferFeedback({ auditId: session.auditId, accessToken: session.accessToken, ...data });
+            return res.ok ? null : actionErrorMessage(res.error);
+        } catch {
+            return pl.unexpectedError;
+        }
+    }
+
     const audit = session?.audit;
     const isStale = session !== null && !sameValues(session.values, formValues);
 
@@ -300,6 +312,7 @@ export function AuditApp() {
                                     </OfferList>
                                 </>
                             )}
+                            {audit.verdict !== 'SUBSIDY_BLOCKED' && <OfferFeedbackCard onSubmit={handleFeedbackSubmit} />}
                         </>
                     )}
                 </section>

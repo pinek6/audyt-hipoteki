@@ -50,6 +50,29 @@ function OfferCard({ offer, rank, isUnlocked }: { offer: OfferView; rank: number
                 </div>
             </div>
 
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span>
+                    {t.lifetime}{' '}
+                    <strong className={offer.netSavingsLifetime > 0 ? 'text-emerald-700' : 'text-red-700'}>
+                        {offer.netSavingsLifetime > 0 ? '+' : ''}
+                        {pln(offer.netSavingsLifetime)}
+                    </strong>
+                </span>
+                <span>
+                    {offer.verifiedAt ? t.dataAsOf(offer.verifiedAt) : null}
+                    {offer.verifiedAt ? ' • ' : null}
+                    {t.dataConfidence[offer.dataConfidence]}
+                    {isUnlocked && offer.sourceUrl && (
+                        <>
+                            {' • '}
+                            <a href={offer.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-700">
+                                {t.source}
+                            </a>
+                        </>
+                    )}
+                </span>
+            </div>
+
             {offer.warnings.length > 0 && (
                 <ul className="mt-3 space-y-1 text-[11px] text-amber-800">
                     {offer.warnings.map((w) => (

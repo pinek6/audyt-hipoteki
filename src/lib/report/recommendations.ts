@@ -13,11 +13,16 @@ export type Recommendation =
     | { code: 'ENABLE_MONITORING' }
     | { code: 'REVISIT_BEFORE_FIXED_END'; months: number }
     | { code: 'CONSIDER_OVERPAYMENT' }
-    | { code: 'KEEP_SUBSIDY' };
+    | { code: 'KEEP_SUBSIDY' }
+    | { code: 'LONG_TERM_ALTERNATIVE'; rank: number; extra: number }
+    | { code: 'PROVIDE_CONTRACT_MARGIN' }
+    | { code: 'LIFETIME_GAIN_DESPITE_5Y'; lifetime: number };
 
 const GOLDEN_MIDDLE_MIN_MONTHS = 6;
 /** Remind the user to re-check this many months before the fixed rate ends. */
 const REVISIT_LEAD_MONTHS = 4;
+/** Whole-term gain worth mentioning when switching does not pay off within 5 years. */
+const LIFETIME_GAIN_MIN_PLN = 10000;
 
 /** Ordered, personalised next steps for the PDF report. */
 export function buildRecommendations(audit: AuditView): Recommendation[] {
@@ -31,6 +36,12 @@ export function buildRecommendations(audit: AuditView): Recommendation[] {
 
     if (audit.verdict === 'NOT_WORTH_IT' || !best) {
         recs.push({ code: 'ENABLE_MONITORING' });
+        if (best && best.netSavingsLifetime >= LIFETIME_GAIN_MIN_PLN) {
+            recs.push({ code: 'LIFETIME_GAIN_DESPITE_5Y', lifetime: best.netSavingsLifetime });
+        }
+        if (audit.assumptions.some((a) => a.code === 'CURRENT_RATE_RESETS' && a.basis === 'MARKET_ESTIMATE')) {
+            recs.push({ code: 'PROVIDE_CONTRACT_MARGIN' });
+        }
         if (fixedEnds !== null && fixedEnds > REVISIT_LEAD_MONTHS) {
             recs.push({ code: 'REVISIT_BEFORE_FIXED_END', months: fixedEnds - REVISIT_LEAD_MONTHS });
         }
@@ -40,6 +51,9 @@ export function buildRecommendations(audit: AuditView): Recommendation[] {
 
     if (fixedEnds !== null && fixedEnds <= FIXED_RATE_ENDING_SOON_MONTHS) {
         recs.push({ code: 'FIXED_ENDING_SOON', months: fixedEnds });
+    }
+    if (audit.assumptions.some((a) => a.code === 'CURRENT_RATE_RESETS' && a.basis === 'MARKET_ESTIMATE')) {
+        recs.push({ code: 'PROVIDE_CONTRACT_MARGIN' });
     }
     recs.push({ code: 'COMPARE_TOP_OFFERS', count: Math.min(3, audit.rankedOffers.length) });
     recs.push({ code: 'NEGOTIATE_CURRENT_BANK' });
@@ -51,6 +65,11 @@ export function buildRecommendations(audit: AuditView): Recommendation[] {
     }
     if (best.marginAfterFixed !== null && best.rateType !== 'VARIABLE') {
         recs.push({ code: 'MARGIN_AFTER_FIXED', index: best.referenceIndexAfter, margin: best.marginAfterFixed });
+    }
+    const alt = audit.longTermAlternative;
+    const altRank = alt ? audit.rankedOffers.findIndex((o) => o.offerId === alt.offerId) : -1;
+    if (alt && altRank >= 0) {
+        recs.push({ code: 'LONG_TERM_ALTERNATIVE', rank: altRank + 1, extra: alt.extraLifetimeSavings });
     }
     recs.push({ code: 'REFUND_UPFRONT_COSTS' });
     if (best.goldenMiddleMonthsSaved > GOLDEN_MIDDLE_MIN_MONTHS) {

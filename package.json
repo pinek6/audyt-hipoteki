@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:offers": "vitest run --config vitest.offers.config.mts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

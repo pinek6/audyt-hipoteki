@@ -29,6 +29,8 @@ const RESPONSE_SCHEMA = {
         fixedRateEndDate: { type: Type.STRING, nullable: true },
         currentMonthlyInsurance: { type: Type.NUMBER, nullable: true },
         hasGovernmentSubsidies: { type: Type.BOOLEAN, nullable: true },
+        currentMarginPct: { type: Type.NUMBER, nullable: true },
+        currentReferenceIndex: { type: Type.STRING, enum: ['WIBOR_1M', 'WIBOR_3M', 'WIBOR_6M', 'POLSTR_1M'], nullable: true },
         confidenceNote: {
             type: Type.STRING,
             description: 'Short summary in Polish of what was read from the screenshot',
@@ -82,13 +84,14 @@ Critical rules:
 1. "remainingPrincipal": remaining principal to repay in PLN (plain number, e.g. 426101.50).
 2. "currentInterestRatePct": current nominal interest rate in percent (e.g. for "8,03%" return 8.03).
 3. "remainingMonths": number of remaining installments/months. If only the date of the last installment is shown, count the months from ${currentMonth} to that date.
-4. "currentBank": match only to one of: ${SUPPORTED_BANKS.map((b) => `"${b}"`).join(', ')}, otherwise null.
+4. "currentBank": match only to one of: ${SUPPORTED_BANKS.map((b) => `"${b}"`).join(', ')}, otherwise null. Santander Bank Polska was renamed to "Erste Bank Polska" in 2026 — map Santander to it.
 5. "currentRateType": "FIXED" for a fixed / periodically fixed rate, "VARIABLE" for a variable rate (WIBOR / POLSTR).
 6. "fixedRateEndDate": end date of the fixed-rate period as "YYYY-MM-DD", or null.
 7. "currentMonthlyInsurance": monthly insurance cost in PLN, or null.
 8. "hasGovernmentSubsidies": true if the image mentions "Bezpieczny Kredyt 2%", "BK2%", "dopłaty rządowe" or "RKM".
-9. Ignore personal data (names, account numbers, addresses, PESEL). Never guess missing values — return null.
-10. "confidenceNote": one or two sentences IN POLISH telling the user what was read from the screenshot and what they should still verify.
+9. "currentMarginPct": the bank margin in percent if shown (e.g. "marża 1,99%" -> 1.99), otherwise null. "currentReferenceIndex": "WIBOR_1M", "WIBOR_3M", "WIBOR_6M" or "POLSTR_1M" if the reference rate is shown, otherwise null.
+10. Ignore personal data (names, account numbers, addresses, PESEL). Never guess missing values — return null.
+11. "confidenceNote": one or two sentences IN POLISH telling the user what was read from the screenshot and what they should still verify.
 `;
 }
 

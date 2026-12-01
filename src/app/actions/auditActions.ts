@@ -1,9 +1,16 @@
 'use server';
 
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { BankOffer, runRefinanceAudit, AuditResult } from '@/lib/refinanceEngine';
+import { runRefinanceAudit, type AuditOptions, type AuditResult, type ReferenceIndex } from '@/lib/refinanceEngine';
+import { validateOffers } from '@/lib/offers';
 import { AuditView, toAuditView } from '@/lib/auditView';
-import { userLoanInputSchema, unlockRequestSchema, partnerLeadSchema, rateMonitorSchema } from '@/lib/validation';
+import {
+    userLoanInputSchema,
+    unlockRequestSchema,
+    partnerLeadSchema,
+    rateMonitorSchema,
+    offerFeedbackSchema,
+} from '@/lib/validation';
 import {
     RATE_LIMITS,
     accessTokenMatches,
@@ -26,46 +33,29 @@ export type ActionErrorCode =
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionErrorCode };
 
 const MARKET_ASSUMPTION_POST_FIXED_RATE = 'post_fixed_rate';
+/** market_assumptions keys holding current reference index values. */
+const INDEX_KEYS: Record<string, ReferenceIndex> = {
+    wibor_1m: 'WIBOR_1M',
+    wibor_3m: 'WIBOR_3M',
+    wibor_6m: 'WIBOR_6M',
+    polstr_1m: 'POLSTR_1M',
+};
 
-function toNumberOrNull(value: unknown): number | null {
-    return value === null || value === undefined ? null : Number(value);
-}
-
-/** Supabase returns NUMERIC columns as strings; normalise them for the engine. */
-function parseOfferRow(row: Record<string, unknown>): BankOffer {
-    return {
-        ...(row as unknown as BankOffer),
-        nominal_rate: Number(row.nominal_rate),
-        margin_after_fixed: toNumberOrNull(row.margin_after_fixed),
-        commission_pct: Number(row.commission_pct),
-        cashback_bonus_pln: Number(row.cashback_bonus_pln),
-        min_ltv: Number(row.min_ltv),
-        max_ltv: Number(row.max_ltv),
-        min_loan_amount: Number(row.min_loan_amount),
-        max_loan_amount: Number(row.max_loan_amount),
-        valuation_fee_flat: Number(row.valuation_fee_flat),
-        valuation_fee_house: Number(row.valuation_fee_house),
-        life_ins_first_year_pct: Number(row.life_ins_first_year_pct),
-        life_ins_monthly_pct: Number(row.life_ins_monthly_pct),
-        life_ins_required_months: Number(row.life_ins_required_months),
-        property_ins_monthly_pct: Number(row.property_ins_monthly_pct),
-        account_monthly_fee: Number(row.account_monthly_fee),
-        max_borrower_age_at_end: toNumberOrNull(row.max_borrower_age_at_end),
-        requirements: (row.requirements as BankOffer['requirements']) ?? {},
-    };
-}
-
-async function loadPostFixedRate(): Promise<number | undefined> {
-    const { data, error } = await getSupabaseAdmin()
-        .from('market_assumptions')
-        .select('value')
-        .eq('key', MARKET_ASSUMPTION_POST_FIXED_RATE)
-        .maybeSingle();
+async function loadMarketAssumptions(): Promise<AuditOptions> {
+    const { data, error } = await getSupabaseAdmin().from('market_assumptions').select('key, value');
     if (error || !data) {
-        console.error(`Market assumption "${MARKET_ASSUMPTION_POST_FIXED_RATE}" unavailable, using default.`, error?.message);
-        return undefined;
+        console.error('Market assumptions unavailable, using defaults.', error?.message);
+        return {};
     }
-    return Number(data.value);
+    const options: AuditOptions = { referenceRates: {} };
+    for (const row of data) {
+        const value = Number(row.value);
+        if (!Number.isFinite(value)) continue;
+        if (row.key === MARKET_ASSUMPTION_POST_FIXED_RATE) options.postFixedRate = value;
+        const index = INDEX_KEYS[row.key as string];
+        if (index) options.referenceRates![index] = value;
+    }
+    return options;
 }
 
 /** Loads an audit and verifies that the caller holds the access token issued when it was created. */
@@ -90,9 +80,9 @@ export async function executeRefinanceAudit(
 
     if (!(await consumeRateLimit(RATE_LIMITS.audit))) return { ok: false, error: 'RATE_LIMITED' };
 
-    const [{ data: offers, error: offersError }, postFixedRate] = await Promise.all([
+    const [{ data: offers, error: offersError }, marketOptions] = await Promise.all([
         getSupabaseAdmin().from('bank_offers').select('*').eq('is_active', true),
-        loadPostFixedRate(),
+        loadMarketAssumptions(),
     ]);
 
     if (offersError || !offers) {
@@ -100,7 +90,13 @@ export async function executeRefinanceAudit(
         return { ok: false, error: 'OFFERS_UNAVAILABLE' };
     }
 
-    const result = runRefinanceAudit(input, offers.map(parseOfferRow), { postFixedRate });
+    // Rows that fail the sanity rules (e.g. a typo like 5.57 instead of 0.0557) never reach users.
+    const { valid, issues } = validateOffers(offers);
+    for (const issue of issues.filter((i) => i.severity === 'error')) {
+        console.error(`Skipping bank offer ${issue.offer}: ${issue.message}`);
+    }
+
+    const result = runRefinanceAudit(input, valid, marketOptions);
     const { token, hash } = generateAccessToken();
 
     const { data: savedAudit, error: insertError } = await getSupabaseAdmin()
@@ -113,6 +109,8 @@ export async function executeRefinanceAudit(
             current_interest_rate: input.currentInterestRate,
             current_rate_type: input.currentRateType,
             fixed_rate_end_date: input.fixedRateEndDate ?? null,
+            current_margin: input.currentMargin ?? null,
+            current_reference_index: input.currentReferenceIndex ?? null,
             has_government_subsidies: Boolean(input.hasGovernmentSubsidies),
             oldest_borrower_age: input.oldestBorrowerAge ?? null,
             installment_type: input.installmentType,
@@ -246,5 +244,33 @@ export async function subscribeRateMonitor(rawRequest: unknown): Promise<ActionR
         return { ok: false, error: 'SAVE_FAILED' };
     }
 
+    return { ok: true, data: null };
+}
+
+/** "Jaką ofertę dostałeś?" — real offers reported by users, used to calibrate bank_offers. */
+export async function submitOfferFeedback(rawRequest: unknown): Promise<ActionResult<null>> {
+    const parsed = offerFeedbackSchema.safeParse(rawRequest);
+    if (!parsed.success) return { ok: false, error: 'INVALID_INPUT' };
+    const feedback = parsed.data;
+
+    if (!(await consumeRateLimit(RATE_LIMITS.feedback))) return { ok: false, error: 'RATE_LIMITED' };
+
+    const audit = await loadOwnedAudit(feedback.auditId, feedback.accessToken);
+    if (!audit) return { ok: false, error: 'NOT_FOUND' };
+
+    const { error } = await getSupabaseAdmin().from('offer_feedback').insert({
+        audit_id: feedback.auditId,
+        bank_name: feedback.bankName,
+        offered_rate: feedback.offeredRatePct / 100,
+        fixed_period_years: feedback.fixedPeriodYears,
+        margin: feedback.marginPct !== undefined ? feedback.marginPct / 100 : null,
+        commission_pct: feedback.commissionPct !== undefined ? feedback.commissionPct / 100 : null,
+        comment: feedback.comment ?? null,
+    });
+
+    if (error) {
+        console.error('Failed to save offer feedback:', error.message);
+        return { ok: false, error: 'SAVE_FAILED' };
+    }
     return { ok: true, data: null };
 }

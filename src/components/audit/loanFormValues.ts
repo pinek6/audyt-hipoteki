@@ -1,4 +1,4 @@
-import type { IncomeSource, InstallmentType, UserLoanInput } from '@/lib/refinanceEngine';
+import type { IncomeSource, InstallmentType, ReferenceIndex, UserLoanInput } from '@/lib/refinanceEngine';
 import type { ScreenshotExtraction } from '@/lib/validation';
 
 export interface LoanFormValues {
@@ -8,6 +8,9 @@ export interface LoanFormValues {
     currentInterestRatePct: number;
     currentRateType: 'FIXED' | 'VARIABLE';
     fixedRateEndDate: string;
+    /** Contract margin in percent as typed (empty = unknown). */
+    currentMarginPct: string;
+    currentReferenceIndex: ReferenceIndex | '';
     hasGovernmentSubsidies: boolean;
     oldestBorrowerAge: number;
     installmentType: InstallmentType;
@@ -27,6 +30,8 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     currentInterestRatePct: 8.03,
     currentRateType: 'FIXED',
     fixedRateEndDate: '',
+    currentMarginPct: '',
+    currentReferenceIndex: '',
     hasGovernmentSubsidies: false,
     oldestBorrowerAge: 38,
     installmentType: 'EQUAL',
@@ -40,6 +45,8 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
 };
 
 export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
+    const margin = Number(values.currentMarginPct.replace(',', '.'));
+    const hasMargin = values.currentMarginPct.trim() !== '' && Number.isFinite(margin);
     return {
         currentBank: values.currentBank,
         remainingPrincipal: Number(values.remainingPrincipal),
@@ -48,6 +55,8 @@ export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
         currentRateType: values.currentRateType,
         fixedRateEndDate:
             values.currentRateType === 'FIXED' && values.fixedRateEndDate ? values.fixedRateEndDate : undefined,
+        currentMargin: hasMargin ? margin / 100 : undefined,
+        currentReferenceIndex: hasMargin && values.currentReferenceIndex ? values.currentReferenceIndex : undefined,
         hasGovernmentSubsidies: values.hasGovernmentSubsidies,
         oldestBorrowerAge: Number(values.oldestBorrowerAge) || undefined,
         installmentType: values.installmentType,
@@ -72,5 +81,7 @@ export function applyScreenshotExtraction(values: LoanFormValues, d: ScreenshotE
     if (d.fixedRateEndDate) next.fixedRateEndDate = d.fixedRateEndDate;
     if (typeof d.currentMonthlyInsurance === 'number') next.currentMonthlyInsurance = d.currentMonthlyInsurance;
     if (typeof d.hasGovernmentSubsidies === 'boolean') next.hasGovernmentSubsidies = d.hasGovernmentSubsidies;
+    if (typeof d.currentMarginPct === 'number') next.currentMarginPct = String(d.currentMarginPct).replace('.', ',');
+    if (d.currentReferenceIndex) next.currentReferenceIndex = d.currentReferenceIndex;
     return next;
 }

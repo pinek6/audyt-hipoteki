@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { runRefinanceAudit, BankOffer, UserLoanInput } from '../refinanceEngine';
 import { toAuditView } from '../auditView';
 import { parseScreenshotExtraction, rateMonitorSchema, userLoanInputSchema } from '../validation';
+import { validateOffers } from '../offers';
 
 const MOCK_OFFERS: BankOffer[] = [
     {
@@ -81,8 +82,9 @@ const MOCK_OFFERS: BankOffer[] = [
     },
 ];
 
+// The borrower banks somewhere without a mock offer, so no offer is excluded as "same bank".
 const BASE_INPUT: UserLoanInput = {
-    currentBank: 'PKO BP',
+    currentBank: 'Bank Millennium',
     remainingPrincipal: 426101,
     remainingMonths: 278,
     currentInterestRate: 0.0803,
@@ -156,8 +158,8 @@ describe('refinanceEngine - real cases from Facebook groups and domain rules', (
         );
         const offer = res.bestOffer!;
         expect(offer.switchingCostBreakdown.firstYearLifeInsUpfront).toBeCloseTo(327000 * 0.0042, 2);
-        // Month 1 fees include only property insurance (0.008%), no life insurance.
-        expect(offer.firstMonthInsuranceAndFees).toBeCloseTo(327000 * 0.00008, 2);
+        // Month 1: no monthly life premium (paid upfront for year 1); property insurance is excluded on both sides.
+        expect(offer.firstMonthInsuranceAndFees).toBe(0);
     });
 });
 
@@ -202,7 +204,12 @@ describe('refinanceEngine - assumptions and market rate', () => {
         const high = runRefinanceAudit(input, MOCK_OFFERS, { postFixedRate: 0.08 });
         expect(low.monthsUntilFixedEnds).toBe(4);
         expect(high.currentTotalInterestAndFees5Y).toBeGreaterThan(low.currentTotalInterestAndFees5Y);
-        expect(low.assumptions).toContainEqual({ code: 'CURRENT_RATE_RESETS', monthsUntilReset: 4, postFixedRate: 0.05 });
+        expect(low.assumptions).toContainEqual({
+            code: 'CURRENT_RATE_RESETS',
+            monthsUntilReset: 4,
+            postFixedRate: 0.05,
+            basis: 'MARKET_ESTIMATE',
+        });
     });
 
     it('flags that a variable current rate is held constant', () => {
@@ -344,5 +351,129 @@ describe('validation - rate monitor sign-up', () => {
         ['threshold outside the offered list', { minNetSavings5y: 1 }],
     ])('rejects %s', (_label, patch) => {
         expect(rateMonitorSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+    });
+});
+
+describe('refinanceEngine - data quality rules', () => {
+    it('excludes offers whose promotion has expired', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, referenceDate: '2026-12-21' }, [
+            { ...MOCK_OFFERS[0], valid_until: '2026-12-20' },
+        ]);
+        expect(res.bestOffer).toBeNull();
+        expect(res.rejections[0].reason).toEqual({ code: 'OFFER_EXPIRED', validUntil: '2026-12-20' });
+    });
+
+    it('keeps an offer on its last valid day', () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, referenceDate: '2026-12-20' }, [
+            { ...MOCK_OFFERS[0], valid_until: '2026-12-20' },
+        ]);
+        expect(res.bestOffer).not.toBeNull();
+    });
+
+    it("excludes refinancing offers from the borrower's own bank", () => {
+        const res = runRefinanceAudit({ ...BASE_INPUT, currentBank: 'PKO BP' }, MOCK_OFFERS);
+        expect(res.rankedOffers.every((o) => o.bankName !== 'PKO BP')).toBe(true);
+        expect(res.rejections.filter((r) => r.reason.code === 'SAME_BANK_NOT_ELIGIBLE')).toHaveLength(2);
+    });
+
+    it('scales a per-100k bonus and respects its cap', () => {
+        const offer = { ...MOCK_OFFERS[0], cashback_bonus_pln: 0, cashback_per_100k_pln: 500, cashback_cap_pln: 1500 };
+        const small = runRefinanceAudit({ ...BASE_INPUT, remainingPrincipal: 260000, propertyValue: 650000 }, [offer]);
+        const big = runRefinanceAudit(BASE_INPUT, [offer]);
+        expect(small.bestOffer?.switchingCostBreakdown.cashbackBonus).toBe(1000);
+        expect(big.bestOffer?.switchingCostBreakdown.cashbackBonus).toBe(1500);
+    });
+
+    it('rejects offers that do not accept business income for JDG borrowers', () => {
+        const offer = { ...MOCK_OFFERS[0], requirements: { accepts_jdg: false } };
+        const res = runRefinanceAudit({ ...BASE_INPUT, incomeSource: 'JDG' }, [offer]);
+        expect(res.rejections[0].reason.code).toBe('JDG_NOT_ACCEPTED');
+    });
+
+    it('charges the monthly life premium only for the required months', () => {
+        const none = runRefinanceAudit(BASE_INPUT, [{ ...MOCK_OFFERS[0], life_ins_required_months: 0 }]);
+        expect(none.bestOffer?.firstMonthInsuranceAndFees).toBe(0);
+    });
+});
+
+describe('refinanceEngine - contract margin and whole-term view', () => {
+    const resetSoon: UserLoanInput = {
+        ...BASE_INPUT,
+        currentInterestRate: 0.035,
+        fixedRateEndDate: '2027-06-01',
+        referenceDate: '2026-12-01',
+    };
+
+    it('uses the contract margin + index after the current fixed period when provided', () => {
+        const res = runRefinanceAudit(
+            { ...resetSoon, currentMargin: 0.012, currentReferenceIndex: 'WIBOR_6M' },
+            MOCK_OFFERS,
+            { referenceRates: { WIBOR_6M: 0.04 } }
+        );
+        const reset = res.assumptions.find((x) => x.code === 'CURRENT_RATE_RESETS');
+        expect(reset).toMatchObject({ monthsUntilReset: 6, basis: 'CONTRACT_MARGIN' });
+        expect(reset && 'postFixedRate' in reset ? reset.postFixedRate : 0).toBeCloseTo(0.052, 6);
+    });
+
+    it('makes a low-margin contract look less worth leaving than the market estimate', () => {
+        const estimate = runRefinanceAudit(resetSoon, MOCK_OFFERS, { postFixedRate: 0.0588 });
+        const lowMargin = runRefinanceAudit({ ...resetSoon, currentMargin: 0.01, currentReferenceIndex: 'WIBOR_6M' }, MOCK_OFFERS, {
+            referenceRates: { WIBOR_6M: 0.0397 },
+        });
+        expect(lowMargin.currentTotalInterestAndFees5Y).toBeLessThan(estimate.currentTotalInterestAndFees5Y);
+    });
+
+    it('computes whole-term savings using the offer margin after the fixed period', () => {
+        const cheapAfter = { ...MOCK_OFFERS[0], id: 'cheap', bank_name: 'A', margin_after_fixed: 0.012 };
+        const dearAfter = { ...MOCK_OFFERS[0], id: 'dear', bank_name: 'B', margin_after_fixed: 0.025 };
+        const res = runRefinanceAudit(BASE_INPUT, [dearAfter, cheapAfter]);
+        const a = res.rankedOffers.find((o) => o.offerId === 'cheap')!;
+        const b = res.rankedOffers.find((o) => o.offerId === 'dear')!;
+        // Same first 5 years, so the tie-break puts the cheaper long-term offer first.
+        expect(a.netSavings5Y).toBeCloseTo(b.netSavings5Y, 2);
+        expect(a.netSavingsLifetime).toBeGreaterThan(b.netSavingsLifetime + 10000);
+        expect(res.bestOffer?.offerId).toBe('cheap');
+    });
+
+    it('points out a clearly cheaper long-term alternative to the 5-year winner', () => {
+        const fiveYearWinner = { ...MOCK_OFFERS[0], id: 'short', bank_name: 'A', nominal_rate: 0.053, margin_after_fixed: 0.028 };
+        const longTerm = { ...MOCK_OFFERS[0], id: 'long', bank_name: 'B', nominal_rate: 0.0557, margin_after_fixed: 0.013 };
+        const res = runRefinanceAudit(BASE_INPUT, [fiveYearWinner, longTerm]);
+        expect(res.bestOffer?.offerId).toBe('short');
+        expect(res.longTermAlternative?.offerId).toBe('long');
+        expect(res.longTermAlternative!.extraLifetimeSavings).toBeGreaterThan(5000);
+    });
+});
+
+describe('offers - data-quality validation', () => {
+    const row = (patch: Record<string, unknown>) => ({
+        ...MOCK_OFFERS[0],
+        nominal_rate: '0.0557',
+        valid_until: '2026-12-20',
+        verified_at: '2026-12-01',
+        source_url: 'https://example.com',
+        ...patch,
+    });
+    const today = new Date('2026-12-10T12:00:00Z');
+
+    it('skips a row with a percentage typed instead of a fraction', () => {
+        const { valid, issues } = validateOffers([row({ nominal_rate: '5.57' })], today);
+        expect(valid).toHaveLength(0);
+        expect(issues[0].severity).toBe('error');
+    });
+
+    it('accepts a clean row and parses numeric strings', () => {
+        const { valid, issues } = validateOffers([row({})], today);
+        expect(valid[0].nominal_rate).toBe(0.0557);
+        expect(issues).toEqual([]);
+    });
+
+    it('warns about expired, stale and unsourced offers without dropping them', () => {
+        const { valid, issues } = validateOffers(
+            [row({ valid_until: '2026-12-05', verified_at: '2026-11-01', source_url: null })],
+            today
+        );
+        expect(valid).toHaveLength(1);
+        expect(issues.map((i) => i.severity)).toEqual(['warning', 'warning', 'warning']);
     });
 });

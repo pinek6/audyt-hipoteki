@@ -20,4 +20,6 @@ re-check, so this should ship within a month of going live.
 ## Business / legal
 - [ ] Legal review: partner-lead hand-off vs. credit intermediation rules (ustawa o kredycie hipotecznym)
 - [ ] Payment for the full report (currently a beta promo code via `PROMO_CODES`)
-- [ ] Regular `bank_offers` updates + "Stan na: DD.MM.RRRR" date shown per offer
+- [x] Regular `bank_offers` updates + "Stan na: DD.MM.RRRR" date shown per offer (see docs/DATA_UPDATE.md, `npm run check:offers`)
+- [ ] Weekly: re-check mBank promo table; 7.12: PKO promo ends; 20.12: ING promo ends
+- [ ] Replace estimated life-insurance costs with official figures per bank (data_notes lists them)

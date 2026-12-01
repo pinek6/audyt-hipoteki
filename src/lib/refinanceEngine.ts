@@ -1,6 +1,8 @@
 export type OfferRateType = 'FIXED_5Y' | 'FIXED_7Y' | 'FIXED_10Y' | 'VARIABLE';
 export type InstallmentType = 'EQUAL' | 'DECREASING';
 export type IncomeSource = 'UOP' | 'JDG';
+export type ReferenceIndex = 'WIBOR_1M' | 'WIBOR_3M' | 'WIBOR_6M' | 'POLSTR_1M';
+export type DataConfidence = 'official' | 'aggregator' | 'estimate';
 
 export interface BankOffer {
     id: string;
@@ -13,6 +15,9 @@ export interface BankOffer {
     margin_after_fixed: number | null;
     commission_pct: number;
     cashback_bonus_pln: number;
+    /** Bonus that scales with the loan, e.g. 500 PLN per full 100 000 PLN (capped by cashback_cap_pln). */
+    cashback_per_100k_pln?: number | null;
+    cashback_cap_pln?: number | null;
     min_ltv: number;
     max_ltv: number;
     min_loan_amount: number;
@@ -21,14 +26,24 @@ export interface BankOffer {
     valuation_fee_house: number;
     life_ins_first_year_pct: number;
     life_ins_monthly_pct: number;
+    /** Months the monthly life-insurance premium is charged; 0 = no monthly premium. */
     life_ins_required_months: number;
+    /** Kept for reference only: property insurance is excluded from both sides of the comparison. */
     property_ins_monthly_pct: number;
     account_monthly_fee: number;
     max_borrower_age_at_end?: number | null; // bank-specific, usually 70 or 75
+    /** Refinancing offers are usually for clients of other banks only. */
+    new_clients_only?: boolean | null;
+    valid_until?: string | null;
+    verified_at?: string | null;
+    source_name?: string | null;
+    source_url?: string | null;
+    data_confidence?: DataConfidence | null;
     requirements: {
         requires_eco_home?: boolean;
         requires_salary_transfer?: boolean;
         min_monthly_inflow?: number;
+        accepts_jdg?: boolean;
         accepts_jdg_months?: number;
         requires_existing_ror_months?: number;
     };
@@ -42,11 +57,16 @@ export interface UserLoanInput {
     currentInterestRate: number; // e.g. 0.0803 for 8.03%
     currentRateType: 'FIXED' | 'VARIABLE';
     fixedRateEndDate?: string; // optional YYYY-MM-DD end of the current fixed-rate period
+    /** Margin from the current contract, applied after the fixed period ends (e.g. 0.0199). */
+    currentMargin?: number;
+    /** Reference index from the current contract (defaults to WIBOR 6M for older loans). */
+    currentReferenceIndex?: ReferenceIndex;
     hasGovernmentSubsidies?: boolean; // e.g. "Bezpieczny Kredyt 2%" / "MdM"
     oldestBorrowerAge?: number;
     installmentType: InstallmentType;
     currentEarlyRepaymentFeePct: number; // e.g. 0.00 or 0.03
-    currentMonthlyInsurance: number; // PLN per month
+    /** Life / repayment insurance required by the current bank (PLN per month), without property insurance. */
+    currentMonthlyInsurance: number;
     propertyValue: number;
     propertyType: 'APARTMENT' | 'HOUSE';
     isEcoHome: boolean;
@@ -56,8 +76,10 @@ export interface UserLoanInput {
 }
 
 export interface AuditOptions {
-    /** Market rate assumed for the current loan once its fixed-rate period ends. */
+    /** Fallback rate for the current loan after its fixed period when the contract margin is unknown. */
     postFixedRate?: number;
+    /** Current values of reference indices (e.g. { POLSTR_1M: 0.0348, WIBOR_6M: 0.0397 }). */
+    referenceRates?: Partial<Record<ReferenceIndex, number>>;
 }
 
 export type RejectionReason =
@@ -66,7 +88,10 @@ export type RejectionReason =
     | { code: 'BORROWER_AGE_LIMIT'; maxAge: number }
     | { code: 'LOAN_AMOUNT_OUT_OF_RANGE'; minAmount: number; maxAmount: number }
     | { code: 'REQUIRES_ECO_HOME' }
-    | { code: 'MIN_MONTHLY_INFLOW'; minInflow: number };
+    | { code: 'MIN_MONTHLY_INFLOW'; minInflow: number }
+    | { code: 'OFFER_EXPIRED'; validUntil: string }
+    | { code: 'SAME_BANK_NOT_ELIGIBLE' }
+    | { code: 'JDG_NOT_ACCEPTED' };
 
 export interface OfferRejection {
     bankName: string;
@@ -77,14 +102,24 @@ export interface OfferRejection {
 export type OfferWarning =
     | { code: 'REQUIRES_EXISTING_ACCOUNT'; months: number }
     | { code: 'SAME_BANK_AS_CURRENT' }
-    | { code: 'TERM_SHORTENED_FOR_AGE'; termMonths: number; maxAge: number };
+    | { code: 'TERM_SHORTENED_FOR_AGE'; termMonths: number; maxAge: number }
+    | { code: 'JDG_MIN_MONTHS'; months: number }
+    | { code: 'PARTLY_ESTIMATED_DATA' };
 
 export type AuditAssumption =
     | { code: 'CREDITWORTHINESS_NOT_VERIFIED' }
     | { code: 'CURRENT_VARIABLE_RATE_HELD_CONSTANT' }
     | { code: 'FIXED_END_DATE_UNKNOWN' }
-    | { code: 'CURRENT_RATE_RESETS'; monthsUntilReset: number; postFixedRate: number }
-    | { code: 'VARIABLE_OFFERS_HELD_CONSTANT' };
+    | {
+          code: 'CURRENT_RATE_RESETS';
+          monthsUntilReset: number;
+          postFixedRate: number;
+          basis: 'CONTRACT_MARGIN' | 'MARKET_ESTIMATE';
+      }
+    | { code: 'VARIABLE_OFFERS_HELD_CONSTANT' }
+    | { code: 'PROPERTY_INSURANCE_EXCLUDED' }
+    | { code: 'BRIDGE_INSURANCE_EXCLUDED' }
+    | { code: 'LIFETIME_INDEX_HELD_CONSTANT'; polstr: number };
 
 export type Verdict = 'STRONGLY_RECOMMENDED' | 'WORTH_CONSIDERING' | 'NOT_WORTH_IT' | 'SUBSIDY_BLOCKED';
 
@@ -96,6 +131,8 @@ export interface OfferSimulation {
     nominalRate: number;
     referenceIndexAfter: string;
     marginAfterFixed: number | null;
+    /** Rate assumed after the fixed period: today's index + the offer's margin. */
+    rateAfterFixed: number;
     termMonths: number;
     firstMonthInstallment: number;
     firstMonthInsuranceAndFees: number;
@@ -113,10 +150,17 @@ export interface OfferSimulation {
     breakEvenMonths: number | null; // 0 = profitable from day one, null = no payback within 60 months
     netSavings5Y: number;
     totalInterestAndFees5Y: number;
+    /** Interest + insurance + fees until the loan is repaid, minus the current loan's, minus switching cost. */
+    netSavingsLifetime: number;
+    totalInterestAndFeesLifetime: number;
     goldenMiddleMonthsSaved: number;
     goldenMiddleTotalInterestSaved: number;
     notesForUser: string | null;
     warnings: OfferWarning[];
+    verifiedAt: string | null;
+    sourceName: string | null;
+    sourceUrl: string | null;
+    dataConfidence: DataConfidence;
     /** Month 0 holds the switching cost; months 1-60 the simulated schedule. */
     schedule: MonthlyPoint[];
 }
@@ -134,6 +178,7 @@ export interface AuditResult {
     currentFirstMonthInstallment: number;
     currentFirstMonthTotalOutflow: number;
     currentTotalInterestAndFees5Y: number;
+    currentTotalInterestAndFeesLifetime: number;
     /** Month 0 = nothing spent yet; months 1-60 the current loan's simulated schedule. */
     currentSchedule: MonthlyPoint[];
     monthsUntilFixedEnds: number | null;
@@ -141,20 +186,40 @@ export interface AuditResult {
     auditScore: number; // 1.0 - 10.0
     bestOffer: OfferSimulation | null;
     rankedOffers: OfferSimulation[];
+    /** Set when another offer is clearly cheaper over the whole remaining term than the 5-year winner. */
+    longTermAlternative: { offerId: string; extraLifetimeSavings: number } | null;
     rejections: OfferRejection[];
     assumptions: AuditAssumption[];
 }
 
 /** 200 PLN new mortgage entry + 100 PLN old mortgage removal + 19 PLN PCC-3 tax. */
 export const COURT_AND_PCC_FEE_PLN = 319;
-/** Fallback when no market assumption is configured: WIBOR 6M ~3.98% + average margin ~1.90%. */
+/** Fallback when no market assumption is configured: WIBOR 6M ~3.97% + average margin ~1.90%. */
 export const DEFAULT_POST_FIXED_RATE = 0.0588;
+/** Fallback index values (late November 2026) when market_assumptions has none. */
+export const DEFAULT_REFERENCE_RATES: Record<ReferenceIndex, number> = {
+    WIBOR_1M: 0.0382,
+    WIBOR_3M: 0.039,
+    WIBOR_6M: 0.0397,
+    POLSTR_1M: 0.0348,
+};
 export const DEFAULT_MAX_BORROWER_AGE_AT_END = 75;
 /** Shortest repayment term we still consider a realistic refinancing. */
 export const MIN_REFINANCE_TERM_MONTHS = 12;
 const SIMULATION_HORIZON_MONTHS = 60;
 /** "Ending soon" threshold used by the UI to highlight the fixed-rate reset. */
 export const FIXED_RATE_ENDING_SOON_MONTHS = 6;
+/** Offers this close on 5-year savings are ranked by their whole-term cost instead. */
+export const LIFETIME_TIE_BREAK_PLN = 2000;
+/** A longer-term alternative is only worth pointing out above this extra saving. */
+export const LONG_TERM_ALTERNATIVE_MIN_PLN = 5000;
+
+const FIXED_PERIOD_MONTHS: Record<OfferRateType, number> = {
+    FIXED_5Y: 60,
+    FIXED_7Y: 84,
+    FIXED_10Y: 120,
+    VARIABLE: 0,
+};
 
 function roundToCents(value: number): number {
     return Math.round(value * 100) / 100;
@@ -177,7 +242,11 @@ function calcMonthsBetween(fromDateStr: string | undefined, toDateStr: string | 
     return Math.max(0, diffMonths);
 }
 
-function simulate5YearSchedule(params: {
+function isoDay(dateStr?: string): string {
+    return (dateStr ? new Date(dateStr) : new Date()).toISOString().slice(0, 10);
+}
+
+interface ScheduleParams {
     principal: number;
     months: number;
     annualRate: number;
@@ -188,10 +257,13 @@ function simulate5YearSchedule(params: {
     lifeInsFirstYearPct?: number;
     lifeInsMonthlyPct?: number;
     lifeInsRequiredMonths?: number;
-    propertyInsMonthlyPct?: number;
     accountMonthlyFee?: number;
-}) {
-    const horizon = Math.min(SIMULATION_HORIZON_MONTHS, params.months);
+    /** Months to simulate; defaults to the 5-year horizon. */
+    horizonMonths?: number;
+}
+
+function simulateSchedule(params: ScheduleParams) {
+    const horizon = Math.min(params.horizonMonths ?? SIMULATION_HORIZON_MONTHS, params.months);
     let balance = params.principal;
     let activeRate = params.annualRate;
     let fixedEqualPmt =
@@ -204,6 +276,7 @@ function simulate5YearSchedule(params: {
     // When the first-year life insurance premium is paid upfront, the monthly premium starts in month 13.
     const startMonthlyLifeInsFromMonth =
         params.lifeInsFirstYearPct && params.lifeInsFirstYearPct > 0 ? 13 : 1;
+    const lifeInsLastMonth = params.lifeInsRequiredMonths ?? 0;
 
     let totalInterest = 0;
     let totalInsuranceAndFees = 0;
@@ -214,7 +287,7 @@ function simulate5YearSchedule(params: {
     const schedule: MonthlyPoint[] = [];
 
     for (let m = 1; m <= horizon; m++) {
-        // Rate reset once the current fixed-rate period ends.
+        // Rate reset once the fixed-rate period ends.
         if (
             params.rateChangeAfterMonth !== null &&
             params.rateChangeAfterMonth !== undefined &&
@@ -237,15 +310,8 @@ function simulate5YearSchedule(params: {
         const installment = interest + principalPart;
 
         let monthlyFees = params.monthlyFixedInsurance ?? 0;
-        if (
-            params.lifeInsMonthlyPct &&
-            m >= startMonthlyLifeInsFromMonth &&
-            (!params.lifeInsRequiredMonths || m <= params.lifeInsRequiredMonths)
-        ) {
+        if (params.lifeInsMonthlyPct && m >= startMonthlyLifeInsFromMonth && m <= lifeInsLastMonth) {
             monthlyFees += balance * params.lifeInsMonthlyPct;
-        }
-        if (params.propertyInsMonthlyPct) {
-            monthlyFees += balance * params.propertyInsMonthlyPct;
         }
         if (params.accountMonthlyFee) {
             monthlyFees += params.accountMonthlyFee;
@@ -270,7 +336,7 @@ function simulate5YearSchedule(params: {
     return {
         firstMonthInstallment,
         firstMonthFees,
-        totalInterestAndFees5Y: totalInterest + totalInsuranceAndFees,
+        totalInterestAndFees: totalInterest + totalInsuranceAndFees,
         monthlyCosts,
         schedule,
     };
@@ -323,7 +389,21 @@ type EligibilityCheck =
     | { eligible: true; termMonths: number; warnings: OfferWarning[] }
     | { eligible: false; reason: RejectionReason };
 
-function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number): EligibilityCheck {
+function sameBank(a: string, b: string): boolean {
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s*\(.*\)\s*/g, '');
+    return norm(a) === norm(b);
+}
+
+function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number, today: string): EligibilityCheck {
+    if (offer.valid_until && offer.valid_until < today) {
+        return { eligible: false, reason: { code: 'OFFER_EXPIRED', validUntil: offer.valid_until } };
+    }
+
+    const isCurrentBank = sameBank(offer.bank_name, input.currentBank);
+    if (isCurrentBank && offer.new_clients_only !== false) {
+        return { eligible: false, reason: { code: 'SAME_BANK_NOT_ELIGIBLE' } };
+    }
+
     // KNF Recommendation S: a fixed-rate loan can only be refinanced into another fixed-rate loan.
     if (input.currentRateType === 'FIXED' && offer.rate_type === 'VARIABLE') {
         return { eligible: false, reason: { code: 'FIXED_TO_VARIABLE_NOT_ALLOWED' } };
@@ -356,6 +436,10 @@ function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number): 
         return { eligible: false, reason: { code: 'MIN_MONTHLY_INFLOW', minInflow } };
     }
 
+    if (input.incomeSource === 'JDG' && offer.requirements?.accepts_jdg === false) {
+        return { eligible: false, reason: { code: 'JDG_NOT_ACCEPTED' } };
+    }
+
     const warnings: OfferWarning[] = [];
     let termMonths = input.remainingMonths;
 
@@ -377,8 +461,15 @@ function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number): 
     if (requiredAccountMonths) {
         warnings.push({ code: 'REQUIRES_EXISTING_ACCOUNT', months: requiredAccountMonths });
     }
-    if (offer.bank_name.trim().toLowerCase() === input.currentBank.trim().toLowerCase()) {
+    if (isCurrentBank) {
         warnings.push({ code: 'SAME_BANK_AS_CURRENT' });
+    }
+    const jdgMonths = offer.requirements?.accepts_jdg_months;
+    if (input.incomeSource === 'JDG' && jdgMonths) {
+        warnings.push({ code: 'JDG_MIN_MONTHS', months: jdgMonths });
+    }
+    if (offer.data_confidence && offer.data_confidence !== 'official') {
+        warnings.push({ code: 'PARTLY_ESTIMATED_DATA' });
     }
 
     return { eligible: true, termMonths, warnings };
@@ -406,49 +497,89 @@ function scoreVerdict(bestOffer: OfferSimulation | null): { verdict: Verdict; au
     };
 }
 
+/**
+ * Ranks by 5-year net savings; among offers within LIFETIME_TIE_BREAK_PLN of the leader, the one
+ * that is cheapest over the whole remaining term goes first.
+ */
+function rankOffers(offers: OfferSimulation[]): OfferSimulation[] {
+    const sorted = [...offers].sort((a, b) => b.netSavings5Y - a.netSavings5Y);
+    if (sorted.length < 2) return sorted;
+    const leader5y = sorted[0].netSavings5Y;
+    const contenders = sorted.filter((o) => leader5y - o.netSavings5Y < LIFETIME_TIE_BREAK_PLN);
+    const winner = contenders.reduce((best, o) => (o.netSavingsLifetime > best.netSavingsLifetime ? o : best));
+    return [winner, ...sorted.filter((o) => o !== winner)];
+}
+
 export function runRefinanceAudit(
     input: UserLoanInput,
     offers: BankOffer[],
     options: AuditOptions = {}
 ): AuditResult {
-    const postFixedRate = options.postFixedRate ?? DEFAULT_POST_FIXED_RATE;
+    const referenceRates = { ...DEFAULT_REFERENCE_RATES, ...options.referenceRates };
+    const today = isoDay(input.referenceDate);
+
+    // Current loan after its fixed period: contract margin + its index when known, market estimate otherwise.
+    const hasContractMargin = input.currentMargin !== undefined;
+    const currentPostFixedRate = hasContractMargin
+        ? referenceRates[input.currentReferenceIndex ?? 'WIBOR_6M'] + (input.currentMargin as number)
+        : (options.postFixedRate ?? DEFAULT_POST_FIXED_RATE);
+
     const ltv = input.propertyValue > 0 ? input.remainingPrincipal / input.propertyValue : 1;
     const monthsUntilFixedEnds =
         input.currentRateType === 'FIXED'
             ? calcMonthsBetween(input.referenceDate, input.fixedRateEndDate)
             : null;
-    const rateResetsWithinHorizon =
-        monthsUntilFixedEnds !== null && monthsUntilFixedEnds < SIMULATION_HORIZON_MONTHS;
+    const resetMonth =
+        monthsUntilFixedEnds !== null && monthsUntilFixedEnds < input.remainingMonths ? monthsUntilFixedEnds : null;
 
-    const assumptions: AuditAssumption[] = [{ code: 'CREDITWORTHINESS_NOT_VERIFIED' }];
+    const assumptions: AuditAssumption[] = [
+        { code: 'CREDITWORTHINESS_NOT_VERIFIED' },
+        { code: 'PROPERTY_INSURANCE_EXCLUDED' },
+        { code: 'BRIDGE_INSURANCE_EXCLUDED' },
+    ];
     if (input.currentRateType === 'VARIABLE') {
         assumptions.push({ code: 'CURRENT_VARIABLE_RATE_HELD_CONSTANT' });
     } else if (monthsUntilFixedEnds === null) {
         assumptions.push({ code: 'FIXED_END_DATE_UNKNOWN' });
-    } else if (rateResetsWithinHorizon) {
+    } else if (monthsUntilFixedEnds < SIMULATION_HORIZON_MONTHS) {
         assumptions.push({
             code: 'CURRENT_RATE_RESETS',
             monthsUntilReset: monthsUntilFixedEnds,
-            postFixedRate,
+            postFixedRate: currentPostFixedRate,
+            basis: hasContractMargin ? 'CONTRACT_MARGIN' : 'MARKET_ESTIMATE',
         });
     }
 
-    // 1. Current loan, including the rate reset when the current fixed period ends within 5 years.
-    const currentSim = simulate5YearSchedule({
+    const currentParams: ScheduleParams = {
         principal: input.remainingPrincipal,
         months: input.remainingMonths,
         annualRate: input.currentInterestRate,
-        rateChangeAfterMonth: rateResetsWithinHorizon ? monthsUntilFixedEnds : null,
-        postChangeAnnualRate: postFixedRate,
+        rateChangeAfterMonth: resetMonth,
+        postChangeAnnualRate: currentPostFixedRate,
         installmentType: input.installmentType,
         monthlyFixedInsurance: input.currentMonthlyInsurance,
+    };
+    // 1. Current loan: 5-year view (chart, verdict) and whole remaining term (long-term comparison).
+    const currentSim = simulateSchedule(currentParams);
+    // Whole-term view: with an unknown end date, assume the typical 5-year fixed period rather than
+    // today's fixed rate for decades (Recommendation S fixes rates for at least 5 years).
+    const lifetimeResetMonth =
+        resetMonth ??
+        (input.currentRateType === 'FIXED' && monthsUntilFixedEnds === null && input.remainingMonths > SIMULATION_HORIZON_MONTHS
+            ? SIMULATION_HORIZON_MONTHS
+            : null);
+    const currentLifetime = simulateSchedule({
+        ...currentParams,
+        rateChangeAfterMonth: lifetimeResetMonth,
+        horizonMonths: input.remainingMonths,
     });
 
     const baseResult = {
         ltv,
         currentFirstMonthInstallment: currentSim.firstMonthInstallment,
         currentFirstMonthTotalOutflow: currentSim.firstMonthInstallment + currentSim.firstMonthFees,
-        currentTotalInterestAndFees5Y: currentSim.totalInterestAndFees5Y,
+        currentTotalInterestAndFees5Y: currentSim.totalInterestAndFees,
+        currentTotalInterestAndFeesLifetime: currentLifetime.totalInterestAndFees,
         currentSchedule: [{ month: 0, payment: 0, cumulativeCost: 0 }, ...currentSim.schedule],
         monthsUntilFixedEnds,
     };
@@ -461,17 +592,18 @@ export function runRefinanceAudit(
             auditScore: 1.0,
             bestOffer: null,
             rankedOffers: [],
+            longTermAlternative: null,
             rejections: [],
             assumptions,
         };
     }
 
-    // 2. Eligibility filtering (KNF rule, LTV, amount, eco home, income, borrower age).
+    // 2. Eligibility filtering (validity, same bank, KNF rule, LTV, amount, eco home, income, age).
     const rejections: OfferRejection[] = [];
     const eligible: { offer: BankOffer; termMonths: number; warnings: OfferWarning[] }[] = [];
     for (const offer of offers) {
         if (!offer.is_active) continue;
-        const check = checkEligibility(offer, input, ltv);
+        const check = checkEligibility(offer, input, ltv, today);
         if (check.eligible) {
             eligible.push({ offer, termMonths: check.termMonths, warnings: check.warnings });
         } else {
@@ -480,117 +612,152 @@ export function runRefinanceAudit(
     }
 
     // 3. Simulate every eligible offer.
-    const rankedOffers: OfferSimulation[] = eligible
-        .map(({ offer, termMonths, warnings }) => {
-            const newSim = simulate5YearSchedule({
-                principal: input.remainingPrincipal,
-                months: termMonths,
-                annualRate: offer.nominal_rate,
-                installmentType: input.installmentType,
-                lifeInsFirstYearPct: offer.life_ins_first_year_pct,
-                lifeInsMonthlyPct: offer.life_ins_monthly_pct,
-                lifeInsRequiredMonths: offer.life_ins_required_months,
-                propertyInsMonthlyPct: offer.property_ins_monthly_pct,
-                accountMonthlyFee: offer.account_monthly_fee,
-            });
+    const simulated: OfferSimulation[] = eligible.map(({ offer, termMonths, warnings }) => {
+        const fixedMonths = FIXED_PERIOD_MONTHS[offer.rate_type];
+        const indexAfter = (offer.reference_index_after ?? 'POLSTR_1M') as ReferenceIndex;
+        const rateAfterFixed =
+            offer.rate_type === 'VARIABLE' || offer.margin_after_fixed === null
+                ? offer.nominal_rate
+                : (referenceRates[indexAfter] ?? referenceRates.POLSTR_1M) + offer.margin_after_fixed;
 
-            const valuationFee =
-                input.propertyType === 'HOUSE' ? offer.valuation_fee_house : offer.valuation_fee_flat;
-            const newBankCommission = input.remainingPrincipal * offer.commission_pct;
-            const oldBankExitFee = input.remainingPrincipal * input.currentEarlyRepaymentFeePct;
-            const firstYearLifeInsUpfront = input.remainingPrincipal * offer.life_ins_first_year_pct;
-            const cashbackBonus = offer.cashback_bonus_pln;
+        const offerParams: ScheduleParams = {
+            principal: input.remainingPrincipal,
+            months: termMonths,
+            annualRate: offer.nominal_rate,
+            rateChangeAfterMonth: fixedMonths > 0 && fixedMonths < termMonths ? fixedMonths : null,
+            postChangeAnnualRate: rateAfterFixed,
+            installmentType: input.installmentType,
+            lifeInsFirstYearPct: offer.life_ins_first_year_pct,
+            lifeInsMonthlyPct: offer.life_ins_monthly_pct,
+            lifeInsRequiredMonths: offer.life_ins_required_months,
+            accountMonthlyFee: offer.account_monthly_fee,
+        };
+        const newSim = simulateSchedule(offerParams);
+        const newLifetime = simulateSchedule({ ...offerParams, horizonMonths: termMonths });
 
-            // No Math.max(0, ...): a cashback bonus larger than the costs makes switching cost negative.
-            const switchingCostTotal =
-                valuationFee +
-                COURT_AND_PCC_FEE_PLN +
-                newBankCommission +
-                oldBankExitFee +
-                firstYearLifeInsUpfront -
-                cashbackBonus;
+        const valuationFee =
+            input.propertyType === 'HOUSE' ? offer.valuation_fee_house : offer.valuation_fee_flat;
+        const newBankCommission = input.remainingPrincipal * offer.commission_pct;
+        const oldBankExitFee = input.remainingPrincipal * input.currentEarlyRepaymentFeePct;
+        const firstYearLifeInsUpfront = input.remainingPrincipal * offer.life_ins_first_year_pct;
+        const scaledBonus = offer.cashback_per_100k_pln
+            ? Math.floor(input.remainingPrincipal / 100_000) * offer.cashback_per_100k_pln
+            : 0;
+        const cashbackBonus =
+            offer.cashback_bonus_pln +
+            (offer.cashback_cap_pln ? Math.min(offer.cashback_cap_pln, scaledBonus) : scaledBonus);
 
-            const firstMonthTotalOutflow = newSim.firstMonthInstallment + newSim.firstMonthFees;
-            const monthlySavingFirstMonth = baseResult.currentFirstMonthTotalOutflow - firstMonthTotalOutflow;
+        // No Math.max(0, ...): a cashback bonus larger than the costs makes switching cost negative.
+        const switchingCostTotal =
+            valuationFee +
+            COURT_AND_PCC_FEE_PLN +
+            newBankCommission +
+            oldBankExitFee +
+            firstYearLifeInsUpfront -
+            cashbackBonus;
 
-            const grossSavings5Y = currentSim.totalInterestAndFees5Y - newSim.totalInterestAndFees5Y;
-            const netSavings5Y = grossSavings5Y - switchingCostTotal;
+        const firstMonthTotalOutflow = newSim.firstMonthInstallment + newSim.firstMonthFees;
+        const monthlySavingFirstMonth = baseResult.currentFirstMonthTotalOutflow - firstMonthTotalOutflow;
 
-            // Break-even: first month in which cumulative cost savings (interest + insurance + fees, i.e. the
-            // same basis as netSavings5Y) cover the switching cost. Principal repayment is not a cost, so a
-            // shorter term with a higher installment is not penalised.
-            const len = Math.min(currentSim.monthlyCosts.length, newSim.monthlyCosts.length);
-            let breakEvenMonths: number | null = null;
-            if (switchingCostTotal <= 0 && len > 0 && currentSim.monthlyCosts[0] >= newSim.monthlyCosts[0]) {
-                breakEvenMonths = 0;
-            } else {
-                let cumulativeSaving = -switchingCostTotal;
-                for (let m = 0; m < len; m++) {
-                    cumulativeSaving += currentSim.monthlyCosts[m] - newSim.monthlyCosts[m];
-                    if (cumulativeSaving >= 0) {
-                        breakEvenMonths = m + 1;
-                        break;
-                    }
+        const netSavings5Y = currentSim.totalInterestAndFees - newSim.totalInterestAndFees - switchingCostTotal;
+        const netSavingsLifetime =
+            currentLifetime.totalInterestAndFees - newLifetime.totalInterestAndFees - switchingCostTotal;
+
+        // Break-even: first month in which cumulative cost savings (interest + insurance + fees, i.e. the
+        // same basis as netSavings5Y) cover the switching cost. Principal repayment is not a cost, so a
+        // shorter term with a higher installment is not penalised.
+        const len = Math.min(currentSim.monthlyCosts.length, newSim.monthlyCosts.length);
+        let breakEvenMonths: number | null = null;
+        if (switchingCostTotal <= 0 && len > 0 && currentSim.monthlyCosts[0] >= newSim.monthlyCosts[0]) {
+            breakEvenMonths = 0;
+        } else {
+            let cumulativeSaving = -switchingCostTotal;
+            for (let m = 0; m < len; m++) {
+                cumulativeSaving += currentSim.monthlyCosts[m] - newSim.monthlyCosts[m];
+                if (cumulativeSaving >= 0) {
+                    breakEvenMonths = m + 1;
+                    break;
                 }
             }
+        }
 
-            const schedule: MonthlyPoint[] = [
-                { month: 0, payment: 0, cumulativeCost: roundToCents(switchingCostTotal) },
-                ...newSim.schedule.map((p) => ({
-                    ...p,
-                    cumulativeCost: roundToCents(p.cumulativeCost + switchingCostTotal),
-                })),
-            ];
+        const schedule: MonthlyPoint[] = [
+            { month: 0, payment: 0, cumulativeCost: roundToCents(switchingCostTotal) },
+            ...newSim.schedule.map((p) => ({
+                ...p,
+                cumulativeCost: roundToCents(p.cumulativeCost + switchingCostTotal),
+            })),
+        ];
 
-            const golden =
-                input.installmentType === 'EQUAL'
-                    ? simulateGoldenMiddle({
-                          principal: input.remainingPrincipal,
-                          months: termMonths,
-                          newAnnualRate: offer.nominal_rate,
-                          targetMonthlyPayment: currentSim.firstMonthInstallment,
-                      })
-                    : { monthsSaved: 0, totalInterestSaved: 0 };
+        const golden =
+            input.installmentType === 'EQUAL'
+                ? simulateGoldenMiddle({
+                      principal: input.remainingPrincipal,
+                      months: termMonths,
+                      newAnnualRate: offer.nominal_rate,
+                      targetMonthlyPayment: currentSim.firstMonthInstallment,
+                  })
+                : { monthsSaved: 0, totalInterestSaved: 0 };
 
-            return {
-                offerId: offer.id,
-                bankName: offer.bank_name,
-                offerName: offer.offer_name,
-                rateType: offer.rate_type,
-                nominalRate: offer.nominal_rate,
-                referenceIndexAfter: offer.reference_index_after ?? 'POLSTR_1M',
-                marginAfterFixed: offer.margin_after_fixed,
-                termMonths,
-                firstMonthInstallment: newSim.firstMonthInstallment,
-                firstMonthInsuranceAndFees: newSim.firstMonthFees,
-                firstMonthTotalOutflow,
-                monthlySavingFirstMonth,
-                switchingCostTotal,
-                switchingCostBreakdown: {
-                    valuationFee,
-                    courtAndTaxFee: COURT_AND_PCC_FEE_PLN,
-                    newBankCommission,
-                    oldBankExitFee,
-                    firstYearLifeInsUpfront,
-                    cashbackBonus,
-                },
-                breakEvenMonths,
-                netSavings5Y,
-                totalInterestAndFees5Y: newSim.totalInterestAndFees5Y,
-                goldenMiddleMonthsSaved: golden.monthsSaved,
-                goldenMiddleTotalInterestSaved: golden.totalInterestSaved,
-                notesForUser: offer.notes_for_user,
-                warnings,
-                schedule,
-            };
-        })
-        .sort((a, b) => b.netSavings5Y - a.netSavings5Y);
+        return {
+            offerId: offer.id,
+            bankName: offer.bank_name,
+            offerName: offer.offer_name,
+            rateType: offer.rate_type,
+            nominalRate: offer.nominal_rate,
+            referenceIndexAfter: indexAfter,
+            marginAfterFixed: offer.margin_after_fixed,
+            rateAfterFixed,
+            termMonths,
+            firstMonthInstallment: newSim.firstMonthInstallment,
+            firstMonthInsuranceAndFees: newSim.firstMonthFees,
+            firstMonthTotalOutflow,
+            monthlySavingFirstMonth,
+            switchingCostTotal,
+            switchingCostBreakdown: {
+                valuationFee,
+                courtAndTaxFee: COURT_AND_PCC_FEE_PLN,
+                newBankCommission,
+                oldBankExitFee,
+                firstYearLifeInsUpfront,
+                cashbackBonus,
+            },
+            breakEvenMonths,
+            netSavings5Y,
+            totalInterestAndFees5Y: newSim.totalInterestAndFees,
+            netSavingsLifetime,
+            totalInterestAndFeesLifetime: newLifetime.totalInterestAndFees,
+            goldenMiddleMonthsSaved: golden.monthsSaved,
+            goldenMiddleTotalInterestSaved: golden.totalInterestSaved,
+            notesForUser: offer.notes_for_user,
+            warnings,
+            verifiedAt: offer.verified_at ?? null,
+            sourceName: offer.source_name ?? null,
+            sourceUrl: offer.source_url ?? null,
+            dataConfidence: offer.data_confidence ?? 'estimate',
+            schedule,
+        };
+    });
+
+    const rankedOffers = rankOffers(simulated);
 
     if (rankedOffers.some((o) => o.rateType === 'VARIABLE')) {
         assumptions.push({ code: 'VARIABLE_OFFERS_HELD_CONSTANT' });
     }
+    if (rankedOffers.length > 0) {
+        assumptions.push({ code: 'LIFETIME_INDEX_HELD_CONSTANT', polstr: referenceRates.POLSTR_1M });
+    }
 
     const bestOffer = rankedOffers[0] ?? null;
+
+    let longTermAlternative: AuditResult['longTermAlternative'] = null;
+    if (bestOffer) {
+        const cheapestLongTerm = rankedOffers.reduce((a, o) => (o.netSavingsLifetime > a.netSavingsLifetime ? o : a));
+        const extra = cheapestLongTerm.netSavingsLifetime - bestOffer.netSavingsLifetime;
+        if (cheapestLongTerm !== bestOffer && extra >= LONG_TERM_ALTERNATIVE_MIN_PLN) {
+            longTermAlternative = { offerId: cheapestLongTerm.offerId, extraLifetimeSavings: extra };
+        }
+    }
 
     // 4. Verdict and 1-10 score.
     const { verdict, auditScore } = scoreVerdict(bestOffer);
@@ -601,6 +768,7 @@ export function runRefinanceAudit(
         auditScore,
         bestOffer,
         rankedOffers,
+        longTermAlternative,
         rejections,
         assumptions,
     };

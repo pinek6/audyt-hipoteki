@@ -99,8 +99,19 @@ function ComparisonTable({
                         <td className="px-3 py-2 text-right tabular-nums">{pln(offerTotal)}</td>
                         <DiffCell value={offerTotal - currentTotal} />
                     </tr>
+                    {offer.totalInterestAndFeesLifetime !== undefined && (
+                        <tr>
+                            <th scope="row" className="px-3 py-2 text-left font-normal">{t.lifetimeRow}</th>
+                            <td className="px-3 py-2 text-right tabular-nums">{pln(audit.currentTotalInterestAndFeesLifetime)}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">
+                                {pln(offer.totalInterestAndFeesLifetime + offer.switchingCostTotal)}
+                            </td>
+                            <DiffCell value={-offer.netSavingsLifetime} />
+                        </tr>
+                    )}
                 </tbody>
             </table>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{t.lifetimeFootnote}</p>
         </div>
     );
 }
@@ -113,6 +124,11 @@ export function ComparisonPanel({ audit, currentInterestRate, currentRemainingMo
     const offer = offers[Math.min(selectedIdx, offers.length - 1)];
     // Audits saved before schedules existed have no chart data.
     if (!offer || !audit.currentSchedule || !offer.schedule) return null;
+
+    const longTermIdx = audit.longTermAlternative
+        ? audit.rankedOffers.findIndex((o) => o.offerId === audit.longTermAlternative!.offerId)
+        : -1;
+    const longTermRank = longTermIdx >= 0 ? longTermIdx + 1 : null;
 
     const rateResetMonth =
         audit.monthsUntilFixedEnds !== null && audit.monthsUntilFixedEnds < HORIZON_MONTHS
@@ -182,6 +198,12 @@ export function ComparisonPanel({ audit, currentInterestRate, currentRemainingMo
                 />
                 <p className="text-[11px] leading-relaxed text-slate-500">{t.tabHints[mode]}</p>
             </div>
+
+            {longTermRank !== null && audit.longTermAlternative && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    {t.longTermAlternative(longTermRank, audit.longTermAlternative.extraLifetimeSavings)}
+                </p>
+            )}
 
             <ComparisonTable
                 audit={audit}

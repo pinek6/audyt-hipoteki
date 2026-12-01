@@ -55,8 +55,9 @@ export const pl = {
         hints: {
             interestRate: 'Oprocentowanie nominalne, nie RRSO.',
             propertyValue: 'Szacunkowa dzisiejsza wartość — potrzebna do LTV.',
-            monthlyInsurance: 'Ubezpieczenie na życie / spłaty płacone co miesiąc.',
-            earlyRepaymentFee: 'Zwykle 0% — przy stopie zmiennej po 3 latach ustawowo 0%.',
+            monthlyInsurance: 'Tylko ubezpieczenie na życie / spłaty narzucone przez bank — bez ubezpieczenia mieszkania.',
+            earlyRepaymentFee: 'Zwykle 0%. Przy stopie zmiennej po 3 latach ustawowo 0%; przy stałej bank może naliczyć rekompensatę — sprawdź umowę.',
+            currentMargin: 'Z umowy lub aplikacji banku. Bez niej przyjmiemy średnią rynkową.',
             oldestAge: 'Banki ograniczają wiek na koniec kredytu (70–75 lat).',
         },
         currentBank: 'Obecny bank',
@@ -83,6 +84,11 @@ export const pl = {
         incomeSource: 'Źródło dochodu',
         incomeUop: 'Umowa o pracę',
         incomeJdg: 'Działalność (JDG)',
+        currentMargin: 'Marża z umowy (%)',
+        currentMarginPlaceholder: 'np. 1,99',
+        referenceIndex: 'Wskaźnik w umowie',
+        referenceIndexUnknown: 'Nie wiem',
+        referenceIndices: { WIBOR_3M: 'WIBOR 3M', WIBOR_6M: 'WIBOR 6M', WIBOR_1M: 'WIBOR 1M', POLSTR_1M: 'POLSTR 1M' },
         ecoHome: 'Dom / mieszkanie energooszczędne (świadectwo EP ≤ 63)',
         subsidies: 'Kredyt z dopłatami rządowymi (np. Bezpieczny Kredyt 2%)',
         submit: 'Sprawdź, czy opłaca się refinansować',
@@ -168,11 +174,19 @@ export const pl = {
             case 'CURRENT_VARIABLE_RATE_HELD_CONSTANT':
                 return 'Twoje obecne oprocentowanie zmienne przyjęto jako stałe przez 5 lat — realna rata zmieni się razem z WIBOR/POLSTR.';
             case 'FIXED_END_DATE_UNKNOWN':
-                return 'Nie podano daty końca stałej stopy — przyjęto, że obecna stopa obowiązuje przez całe 5 lat symulacji.';
+                return 'Nie podano daty końca stałej stopy — w symulacji 5-letniej przyjęto obecną stopę, a w kosztach do końca kredytu jej zmianę po 5 latach.';
             case 'CURRENT_RATE_RESETS':
-                return `Po ${monthsPl(a.monthsUntilReset)} Twoja obecna stała stopa wygasa — dalej przyjęto szacunkową stawkę rynkową ${pct(a.postFixedRate)}.`;
+                return a.basis === 'CONTRACT_MARGIN'
+                    ? `Po ${monthsPl(a.monthsUntilReset)} Twoja obecna stała stopa wygasa — dalej przyjęto dzisiejszy wskaźnik + marżę z Twojej umowy, razem ${pct(a.postFixedRate)}.`
+                    : `Po ${monthsPl(a.monthsUntilReset)} Twoja obecna stała stopa wygasa — dalej przyjęto szacunkową stawkę rynkową ${pct(a.postFixedRate)}. Podaj marżę z umowy w „Doprecyzuj wynik”, aby wynik był dokładniejszy.`;
             case 'VARIABLE_OFFERS_HELD_CONSTANT':
                 return 'Oferty o zmiennym oprocentowaniu przeliczono przy dzisiejszej stawce utrzymanej przez 5 lat.';
+            case 'PROPERTY_INSURANCE_EXCLUDED':
+                return 'Ubezpieczenie mieszkania pominięto po obu stronach — masz je w każdym banku, więc nie zmienia wyniku.';
+            case 'BRIDGE_INSURANCE_EXCLUDED':
+                return 'Pominięto ubezpieczenie pomostowe (podwyższona marża do czasu wpisu hipoteki) — od 2022 r. bank zwraca je po wpisie.';
+            case 'LIFETIME_INDEX_HELD_CONSTANT':
+                return `Koszt do końca kredytu liczony przy dzisiejszym POLSTR 1M (${pct(a.polstr)}) + marży banku — przyszłe stopy mogą się różnić.`;
         }
     },
     offers: {
@@ -199,6 +213,10 @@ export const pl = {
         entryBonus: (value: number) => `+${pln(Math.abs(value))} premii`,
         entryCost: (value: number) => `${pln(value)} kosztu`,
         auditorNotes: 'Analiza audytora:',
+        lifetime: 'Do końca kredytu:',
+        dataAsOf: (date: string) => `Stan na ${date.split('-').reverse().join('.')}`,
+        dataConfidence: { official: 'dane z banku', aggregator: 'dane z zestawienia rynkowego', estimate: 'dane szacunkowe' },
+        source: 'źródło',
         warning: (w: OfferWarning): string => {
             switch (w.code) {
                 case 'REQUIRES_EXISTING_ACCOUNT':
@@ -207,6 +225,10 @@ export const pl = {
                     return 'To oferta Twojego obecnego banku — zamiast refinansowania możesz negocjować aneks.';
                 case 'TERM_SHORTENED_FOR_AGE':
                     return `Okres spłaty skrócony do ${yearsAndMonthsPl(w.termMonths)} (limit wieku ${w.maxAge} lat na koniec kredytu) — rata będzie wyższa.`;
+                case 'JDG_MIN_MONTHS':
+                    return `Przy działalności gospodarczej bank zwykle wymaga min. ${monthsPl(w.months)} jej prowadzenia.`;
+                case 'PARTLY_ESTIMATED_DATA':
+                    return 'Część parametrów (np. koszt ubezpieczenia) pochodzi z zestawień rynkowych — potwierdź je w banku.';
             }
         },
         rejectedSummary: (count: number) => `Odrzucone oferty: ${count}`,
@@ -224,6 +246,12 @@ export const pl = {
                     return 'wymaga nieruchomości energooszczędnej (EKO)';
                 case 'MIN_MONTHLY_INFLOW':
                     return `wymaga min. ${pln(r.minInflow)} wpływu miesięcznie`;
+                case 'OFFER_EXPIRED':
+                    return `promocja zakończyła się ${r.validUntil}`;
+                case 'SAME_BANK_NOT_ELIGIBLE':
+                    return 'oferta tylko dla klientów innych banków — w obecnym banku negocjuj aneks';
+                case 'JDG_NOT_ACCEPTED':
+                    return 'oferta nie obejmuje dochodów z działalności gospodarczej';
             }
         },
     },
@@ -262,6 +290,10 @@ export const pl = {
             term: 'Okres spłaty',
         },
         termValue: (months: number) => yearsAndMonthsPl(months),
+        lifetimeRow: 'Odsetki i ubezpieczenia do końca kredytu*',
+        lifetimeFootnote: '* Szacunek: po okresie stałej stopy dzisiejszy wskaźnik + marża banku (dla obecnego kredytu: marża z umowy lub średnia rynkowa).',
+        longTermAlternative: (rank: number, extra: number) =>
+            `Uwaga: oferta #${rank} jest droższa w pierwszych 5 latach, ale dzięki niższej marży po okresie stałej stopy do końca kredytu może zaoszczędzić dodatkowo ok. ${pln(extra)}.`,
     },
     monitoring: {
         eyebrow: 'Strażnik Stóp • bezpłatnie',
@@ -358,6 +390,12 @@ export const pl = {
                     return 'Jeśli masz nadwyżki, rozważ nadpłatę kredytu w obecnym banku (sprawdź limity i ewentualne opłaty w umowie). Nadpłata skraca okres lub obniża ratę bez kosztów zmiany banku.';
                 case 'KEEP_SUBSIDY':
                     return 'Nie przenoś kredytu z dopłatami rządowymi — utracisz dopłaty do rat. Zachowaj obecną umowę.';
+                case 'LONG_TERM_ALTERNATIVE':
+                    return `Rozważ też ofertę #${r.rank}: w pierwszych 5 latach wychodzi nieco drożej, ale dzięki niższej marży po okresie stałej stopy do końca kredytu może zaoszczędzić dodatkowo ok. ${pln(r.extra)}.`;
+                case 'LIFETIME_GAIN_DESPITE_5Y':
+                    return `W ciągu 5 lat zmiana się nie zwraca, ale w perspektywie całego kredytu mogłaby dać ok. ${pln(r.lifetime)} (przy dzisiejszych stopach). Wróć do audytu przed końcem stałej stopy — wtedy rachunek może się odwrócić.`;
+                case 'PROVIDE_CONTRACT_MARGIN':
+                    return 'Twoja stała stopa kończy się w ciągu 5 lat, a nie podałeś marży z umowy — przyjęliśmy średnią rynkową. Sprawdź marżę w umowie i przelicz audyt, by wynik był dokładniejszy.';
             }
         },
         documents: [
@@ -372,6 +410,19 @@ export const pl = {
         disclaimer:
             'Raport ma charakter wyłącznie edukacyjno-analityczny. Nie stanowi oferty w rozumieniu Kodeksu cywilnego, doradztwa ani usługi pośrednictwa kredytowego w rozumieniu ustawy o kredycie hipotecznym. Wyliczenia opierają się na podanych danych i ofertach bankowych aktualnych w dniu audytu; ostateczne warunki zależą od decyzji banku.',
         page: (n: number, total: number) => `Strona ${n} z ${total}`,
+    },
+    feedback: {
+        title: 'Dostałeś już ofertę z banku?',
+        intro: 'Podziel się nią anonimowo — pomożesz nam utrzymać aktualne dane dla innych kredytobiorców.',
+        bank: 'Bank',
+        rate: 'Oprocentowanie (%)',
+        fixedPeriod: 'Okres stałej stopy',
+        fixedPeriods: { 0: 'Zmienna', 5: '5 lat', 7: '7 lat', 10: '10 lat' },
+        margin: 'Marża (%) — opcjonalnie',
+        commission: 'Prowizja (%) — opcjonalnie',
+        comment: 'Uwagi (opcjonalnie)',
+        submit: 'Wyślij',
+        thanks: 'Dziękujemy! Twoja oferta pomoże nam poprawić dane.',
     },
     stale: 'Zmieniłeś dane — wynik dotyczy poprzednich parametrów.',
     recalculate: 'Przelicz ponownie',

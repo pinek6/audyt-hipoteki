@@ -198,6 +198,14 @@ function Comparison({ input, audit, offer }: { input: ReportLoanInput; audit: Au
         { label: tt.switchingCost, current: pln(0), after: signedPln(offer.switchingCostTotal), diff: signedPln(offer.switchingCostTotal) },
         { label: tt.cost5y, current: pln(currentTotal), after: pln(offer.totalInterestAndFees5Y), diff: signedPln(offer.totalInterestAndFees5Y - currentTotal) },
         { label: tt.total5y, current: pln(currentTotal), after: pln(offerTotal), diff: signedPln(offerTotal - currentTotal), bold: true },
+        ...(offer.totalInterestAndFeesLifetime !== undefined
+            ? [{
+                  label: pl.comparison.lifetimeRow,
+                  current: pln(audit.currentTotalInterestAndFeesLifetime),
+                  after: pln(offer.totalInterestAndFeesLifetime + offer.switchingCostTotal),
+                  diff: signedPln(-offer.netSavingsLifetime),
+              }]
+            : []),
     ];
     const cols = [{ w: '40%' }, { w: '20%' }, { w: '20%' }, { w: '20%' }];
     return (
@@ -220,6 +228,7 @@ function Comparison({ input, audit, offer }: { input: ReportLoanInput; audit: Au
                     </View>
                 ))}
             </View>
+            <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 3 }}>{pl.comparison.lifetimeFootnote}</Text>
         </View>
     );
 }
@@ -325,6 +334,11 @@ function Offers({ audit }: { audit: AuditView }) {
                             {o.afterFixed(offer.rateType, offer.referenceIndexAfter, offer.marginAfterFixed)}
                         </Text>
                     )}
+                    <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 2 }}>
+                        {o.lifetime} {signedPln(offer.netSavingsLifetime)}
+                        {offer.verifiedAt ? ` • ${o.dataAsOf(offer.verifiedAt)}` : ''} • {o.dataConfidence[offer.dataConfidence]}
+                        {offer.sourceName ? ` • ${o.source}: ${offer.sourceName}` : ''}
+                    </Text>
                     {offer.warnings.map((w) => (
                         <Text key={w.code} style={s.warning}>
                             • {o.warning(w)}

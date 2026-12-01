@@ -3,7 +3,7 @@
 import { useId, type ClipboardEvent, type ReactNode } from 'react';
 import { Calculator, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
-import { SUPPORTED_BANKS } from '@/lib/banks';
+import { BANK_OPTIONS } from '@/lib/banks';
 import type { LoanFormValues } from './loanFormValues';
 import { ScreenshotDropzone } from './ScreenshotDropzone';
 
@@ -130,8 +130,10 @@ export function LoanForm({
                     <Field label={t.currentBank}>
                         {(id) => (
                             <select id={id} value={values.currentBank} onChange={(e) => set('currentBank', e.target.value)} className={inputClass}>
-                                {SUPPORTED_BANKS.map((bank) => (
-                                    <option key={bank}>{bank}</option>
+                                {BANK_OPTIONS.map((bank) => (
+                                    <option key={bank.value} value={bank.value}>
+                                        {bank.label}
+                                    </option>
                                 ))}
                             </select>
                         )}
@@ -207,6 +209,39 @@ export function LoanForm({
 
                 <div className="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3">
                     <div className="grid grid-cols-2 gap-3">
+                        <Field label={t.currentMargin} hint={t.hints.currentMargin}>
+                            {(id) => (
+                                <input
+                                    id={id}
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder={t.currentMarginPlaceholder}
+                                    value={values.currentMarginPct}
+                                    onChange={(e) => set('currentMarginPct', e.target.value.replace(/[^0-9.,]/g, ''))}
+                                    className={inputClass}
+                                />
+                            )}
+                        </Field>
+                        <Field label={t.referenceIndex}>
+                            {(id) => (
+                                <select
+                                    id={id}
+                                    value={values.currentReferenceIndex}
+                                    onChange={(e) => set('currentReferenceIndex', e.target.value as LoanFormValues['currentReferenceIndex'])}
+                                    className={inputClass}
+                                >
+                                    <option value="">{t.referenceIndexUnknown}</option>
+                                    {(Object.keys(t.referenceIndices) as (keyof typeof t.referenceIndices)[]).map((k) => (
+                                        <option key={k} value={k}>
+                                            {t.referenceIndices[k]}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
+                        </Field>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
                         <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance}>
                             {(id) => (
                                 <input id={id} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={inputClass} />
@@ -214,7 +249,7 @@ export function LoanForm({
                         </Field>
                         <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
                             {(id) => (
-                                <input id={id} type="number" inputMode="decimal" step="0.1" min={0} max={3} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
+                                <input id={id} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
                             )}
                         </Field>
                         <Field label={t.propertyType}>
