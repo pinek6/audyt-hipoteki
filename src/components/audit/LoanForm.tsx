@@ -28,7 +28,7 @@ const importedInputClass =
 /** Small tag next to the label of an imported field. */
 function ImportedTag() {
     return (
-        <span className="shrink-0 rounded bg-sky-100 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-sky-700">
+        <span className="hidden shrink-0 rounded bg-sky-100 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-sky-700 sm:inline">
             {pl.form.importedTag}
         </span>
     );
@@ -157,10 +157,13 @@ export function LoanForm({
 
             <div className="grid gap-4 lg:grid-cols-12">
                 {/* Screenshot shortcut */}
-                <div className="lg:col-span-3">
-                    <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
+                {/* Column layout: the drop zone fills the free height, the legend keeps its own space below it. */}
+                <div className="flex flex-col gap-2 lg:col-span-3">
+                    <div className="min-h-0 flex-1">
+                        <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
+                    </div>
                     {importedFields.size > 0 && (
-                        <p className="mt-2 flex items-start gap-1.5 text-xs text-sky-800">
+                        <p className="flex items-start gap-1.5 text-xs text-sky-800">
                             <span className="mt-0.5 h-3 w-3 shrink-0 rounded-sm border-2 border-sky-400 bg-sky-50" aria-hidden="true" />
                             {t.importedLegend(importedFields.size)}
                         </p>
@@ -168,7 +171,7 @@ export function LoanForm({
                 </div>
 
                 {/* Basics: enough for a verdict */}
-                <fieldset className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-3 lg:col-span-9">
+                <fieldset className="grid content-start grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-3 lg:col-span-9">
                     <legend className="sr-only">{t.basicsTitle}</legend>
                     <Field label={t.currentBank} imported={imp('currentBank')}>
                         {(id) => (
