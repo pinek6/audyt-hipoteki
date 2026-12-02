@@ -56,6 +56,10 @@ export const pl = {
     privacyNotice: 'Administratorem danych jest operator serwisu. Szczegóły, w tym Twoje prawa: ',
     form: {
         title: 'Parametry Twojego obecnego kredytu',
+        importedTag: 'z pliku',
+        importedLegend: (n: number) =>
+            `Niebieska ramka = wartość wczytana z pliku (${n} ${n === 1 ? 'pole' : n < 5 ? 'pola' : 'pól'}). Sprawdź je — po poprawce ramka znika.`,
+        importedInDetails: (n: number) => `${n} z pliku`,
         basicsTitle: 'Podstawowe dane',
         basicsHint: 'Znajdziesz je w aplikacji banku w szczegółach kredytu.',
         detailsTitle: 'Doprecyzuj wynik',

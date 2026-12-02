@@ -70,6 +70,25 @@ export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
     };
 }
 
+export type LoanFormField = keyof LoanFormValues;
+
+/** Fields whose values came from the uploaded document (highlighted in the form until the user edits them). */
+export function extractedFields(d: ScreenshotExtraction): Set<LoanFormField> {
+    const fields = new Set<LoanFormField>();
+    if (d.currentBank) fields.add('currentBank');
+    if (d.remainingPrincipal) fields.add('remainingPrincipal');
+    if (d.remainingMonths) fields.add('remainingMonths');
+    if (d.currentInterestRatePct) fields.add('currentInterestRatePct');
+    if (d.currentRateType) fields.add('currentRateType');
+    if (d.fixedRateEndDate) fields.add('fixedRateEndDate');
+    if (typeof d.currentMonthlyInsurance === 'number') fields.add('currentMonthlyInsurance');
+    if (typeof d.hasGovernmentSubsidies === 'boolean') fields.add('hasGovernmentSubsidies');
+    if (typeof d.currentMarginPct === 'number') fields.add('currentMarginPct');
+    if (d.currentReferenceIndex) fields.add('currentReferenceIndex');
+    if (d.installmentType) fields.add('installmentType');
+    return fields;
+}
+
 /** Merges values read from a bank screenshot into the form, ignoring anything missing or implausible. */
 export function applyScreenshotExtraction(values: LoanFormValues, d: ScreenshotExtraction): LoanFormValues {
     const next = { ...values };

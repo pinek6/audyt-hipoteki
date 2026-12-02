@@ -4,7 +4,7 @@ import { useId, type ClipboardEvent, type ReactNode } from 'react';
 import { Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import { BANK_OPTIONS } from '@/lib/banks';
-import type { LoanFormValues } from './loanFormValues';
+import type { LoanFormField, LoanFormValues } from './loanFormValues';
 import { ScreenshotDropzone } from './ScreenshotDropzone';
 
 interface LoanFormProps {
@@ -15,13 +15,37 @@ interface LoanFormProps {
     isParsingScreenshot: boolean;
     screenshotFeedback: string | null;
     onScreenshot: (file: File) => void;
+    /** Fields filled from the uploaded document — highlighted so the user checks them. */
+    importedFields: ReadonlySet<LoanFormField>;
 }
 
 const inputClass =
     'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+/** Same control, marked as filled from the uploaded document. */
+const importedInputClass =
+    'w-full rounded-lg border-2 border-sky-400 bg-sky-50 px-3 py-[7px] text-sm text-slate-900 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+
+/** Small tag next to the label of an imported field. */
+function ImportedTag() {
+    return (
+        <span className="shrink-0 rounded bg-sky-100 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-sky-700">
+            {pl.form.importedTag}
+        </span>
+    );
+}
 
 /** Label + control. The hint sits behind an ⓘ icon (title + screen-reader text) to keep the form short. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string, describedBy?: string) => ReactNode }) {
+function Field({
+    label,
+    hint,
+    imported = false,
+    children,
+}: {
+    label: string;
+    hint?: string;
+    imported?: boolean;
+    children: (id: string, describedBy?: string) => ReactNode;
+}) {
     const id = useId();
     const hintId = useId();
     return (
@@ -33,6 +57,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
                         <Info className="h-3.5 w-3.5" />
                     </span>
                 )}
+                {imported && <ImportedTag />}
             </label>
             {children(id, hint ? hintId : undefined)}
             {hint && (
@@ -49,14 +74,19 @@ function Checkbox({
     onChange,
     children,
     tone = 'default',
+    imported = false,
 }: {
     checked: boolean;
     onChange: (checked: boolean) => void;
     children: ReactNode;
     tone?: 'default' | 'warning';
+    imported?: boolean;
 }) {
-    const box =
-        tone === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-700';
+    const box = imported
+        ? 'border-2 border-sky-400 bg-sky-50 text-slate-800'
+        : tone === 'warning'
+          ? 'border-amber-200 bg-amber-50 text-amber-900'
+          : 'border-slate-200 bg-white text-slate-700';
     return (
         <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs ${box}`}>
             <input
@@ -65,7 +95,8 @@ function Checkbox({
                 onChange={(e) => onChange(e.target.checked)}
                 className="h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
             />
-            <span>{children}</span>
+            <span className="flex-1">{children}</span>
+            {imported && <ImportedTag />}
         </label>
     );
 }
@@ -78,8 +109,13 @@ export function LoanForm({
     isParsingScreenshot,
     screenshotFeedback,
     onScreenshot,
+    importedFields,
 }: LoanFormProps) {
     const t = pl.form;
+    const imp = (key: LoanFormField) => importedFields.has(key);
+    const ic = (key: LoanFormField) => (imp(key) ? importedInputClass : inputClass);
+    const detailFields: LoanFormField[] = ['currentMarginPct', 'currentReferenceIndex', 'currentMonthlyInsurance', 'installmentType'];
+    const importedInDetails = detailFields.filter(imp).length;
     const set = <K extends keyof LoanFormValues>(key: K, value: LoanFormValues[K]) =>
         onChange({ ...values, [key]: value });
     const num = (key: keyof LoanFormValues) => (e: { target: { value: string } }) =>
@@ -123,14 +159,20 @@ export function LoanForm({
                 {/* Screenshot shortcut */}
                 <div className="lg:col-span-3">
                     <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
+                    {importedFields.size > 0 && (
+                        <p className="mt-2 flex items-start gap-1.5 text-xs text-sky-800">
+                            <span className="mt-0.5 h-3 w-3 shrink-0 rounded-sm border-2 border-sky-400 bg-sky-50" aria-hidden="true" />
+                            {t.importedLegend(importedFields.size)}
+                        </p>
+                    )}
                 </div>
 
                 {/* Basics: enough for a verdict */}
                 <fieldset className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-3 lg:col-span-9">
                     <legend className="sr-only">{t.basicsTitle}</legend>
-                    <Field label={t.currentBank}>
+                    <Field label={t.currentBank} imported={imp('currentBank')}>
                         {(id) => (
-                            <select id={id} value={values.currentBank} onChange={(e) => set('currentBank', e.target.value)} className={inputClass}>
+                            <select id={id} value={values.currentBank} onChange={(e) => set('currentBank', e.target.value)} className={ic('currentBank')}>
                                 {BANK_OPTIONS.map((bank) => (
                                     <option key={bank.value} value={bank.value}>
                                         {bank.label}
@@ -139,20 +181,20 @@ export function LoanForm({
                             </select>
                         )}
                     </Field>
-                    <Field label={t.rateType}>
+                    <Field label={t.rateType} imported={imp('currentRateType')}>
                         {(id) => (
                             <select
                                 id={id}
                                 value={values.currentRateType}
                                 onChange={(e) => set('currentRateType', e.target.value as LoanFormValues['currentRateType'])}
-                                className={inputClass}
+                                className={ic('currentRateType')}
                             >
                                 <option value="FIXED">{t.rateTypeFixed}</option>
                                 <option value="VARIABLE">{t.rateTypeVariable}</option>
                             </select>
                         )}
                     </Field>
-                    <Field label={t.fixedRateEndDate}>
+                    <Field label={t.fixedRateEndDate} imported={imp('fixedRateEndDate')}>
                         {(id) => (
                             <input
                                 id={id}
@@ -160,23 +202,23 @@ export function LoanForm({
                                 disabled={values.currentRateType !== 'FIXED'}
                                 value={values.currentRateType === 'FIXED' ? values.fixedRateEndDate : ''}
                                 onChange={(e) => set('fixedRateEndDate', e.target.value)}
-                                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+                                className={`${ic('fixedRateEndDate')} disabled:bg-slate-50 disabled:text-slate-400`}
                             />
                         )}
                     </Field>
-                    <Field label={t.remainingPrincipal}>
+                    <Field label={t.remainingPrincipal} imported={imp('remainingPrincipal')}>
                         {(id) => (
-                            <input id={id} type="number" inputMode="decimal" required min={20000} value={values.remainingPrincipal} onChange={num('remainingPrincipal')} className={inputClass} />
+                            <input id={id} type="number" inputMode="decimal" required min={20000} value={values.remainingPrincipal} onChange={num('remainingPrincipal')} className={ic('remainingPrincipal')} />
                         )}
                     </Field>
-                    <Field label={t.remainingMonths}>
+                    <Field label={t.remainingMonths} imported={imp('remainingMonths')}>
                         {(id) => (
-                            <input id={id} type="number" inputMode="numeric" required min={12} max={420} value={values.remainingMonths} onChange={num('remainingMonths')} className={inputClass} />
+                            <input id={id} type="number" inputMode="numeric" required min={12} max={420} value={values.remainingMonths} onChange={num('remainingMonths')} className={ic('remainingMonths')} />
                         )}
                     </Field>
-                    <Field label={t.interestRate} hint={t.hints.interestRate}>
+                    <Field label={t.interestRate} hint={t.hints.interestRate} imported={imp('currentInterestRatePct')}>
                         {(id, describedBy) => (
-                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.01" required min={1} max={20} value={values.currentInterestRatePct} onChange={num('currentInterestRatePct')} className={inputClass} />
+                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.01" required min={1} max={20} value={values.currentInterestRatePct} onChange={num('currentInterestRatePct')} className={ic('currentInterestRatePct')} />
                         )}
                     </Field>
                     <Field label={t.propertyValue} hint={t.hints.propertyValue}>
@@ -191,7 +233,7 @@ export function LoanForm({
                         </div>
                     </div>
                     <div className="col-span-2 flex flex-col justify-end md:col-span-1">
-                        <Checkbox tone="warning" checked={values.hasGovernmentSubsidies} onChange={(v) => set('hasGovernmentSubsidies', v)}>
+                        <Checkbox tone="warning" imported={imp('hasGovernmentSubsidies')} checked={values.hasGovernmentSubsidies} onChange={(v) => set('hasGovernmentSubsidies', v)}>
                             {t.subsidiesShort}
                         </Checkbox>
                     </div>
@@ -200,18 +242,26 @@ export function LoanForm({
 
             <div className="mt-4 grid gap-3 lg:grid-cols-12 lg:items-start">
                 {/* Details: refine the result */}
-                <details className="group rounded-xl border border-slate-200 bg-slate-50/60 lg:col-span-9">
+                <details
+                    open={importedInDetails > 0 || undefined}
+                    className="group rounded-xl border border-slate-200 bg-slate-50/60 lg:col-span-9"
+                >
                     <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
                         <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-500" />
                         <span className="flex-1 text-sm">
                             <span className="font-semibold text-slate-800">{t.detailsTitle}</span>
                             <span className="ml-2 hidden text-xs text-slate-500 sm:inline">{t.detailsHint}</span>
+                            {importedInDetails > 0 && (
+                                <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                                    {t.importedInDetails(importedInDetails)}
+                                </span>
+                            )}
                         </span>
                         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
                     </summary>
 
                     <div className="grid grid-cols-2 gap-3 border-t border-slate-200 px-4 pb-4 pt-3 md:grid-cols-4">
-                        <Field label={t.currentMargin} hint={t.hints.currentMargin}>
+                        <Field label={t.currentMargin} hint={t.hints.currentMargin} imported={imp('currentMarginPct')}>
                             {(id, describedBy) => (
                                 <input
                                     id={id}
@@ -221,17 +271,17 @@ export function LoanForm({
                                     placeholder={t.currentMarginPlaceholder}
                                     value={values.currentMarginPct}
                                     onChange={(e) => set('currentMarginPct', e.target.value.replace(/[^0-9.,]/g, ''))}
-                                    className={inputClass}
+                                    className={ic('currentMarginPct')}
                                 />
                             )}
                         </Field>
-                        <Field label={t.referenceIndex}>
+                        <Field label={t.referenceIndex} imported={imp('currentReferenceIndex')}>
                             {(id) => (
                                 <select
                                     id={id}
                                     value={values.currentReferenceIndex}
                                     onChange={(e) => set('currentReferenceIndex', e.target.value as LoanFormValues['currentReferenceIndex'])}
-                                    className={inputClass}
+                                    className={ic('currentReferenceIndex')}
                                 >
                                     <option value="">{t.referenceIndexUnknown}</option>
                                     {(Object.keys(t.referenceIndices) as (keyof typeof t.referenceIndices)[]).map((k) => (
@@ -242,9 +292,9 @@ export function LoanForm({
                                 </select>
                             )}
                         </Field>
-                        <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance}>
+                        <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance} imported={imp('currentMonthlyInsurance')}>
                             {(id, describedBy) => (
-                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={inputClass} />
+                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={ic('currentMonthlyInsurance')} />
                             )}
                         </Field>
                         <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
@@ -260,9 +310,9 @@ export function LoanForm({
                                 </select>
                             )}
                         </Field>
-                        <Field label={t.installmentType}>
+                        <Field label={t.installmentType} imported={imp('installmentType')}>
                             {(id) => (
-                                <select id={id} value={values.installmentType} onChange={(e) => set('installmentType', e.target.value as LoanFormValues['installmentType'])} className={inputClass}>
+                                <select id={id} value={values.installmentType} onChange={(e) => set('installmentType', e.target.value as LoanFormValues['installmentType'])} className={ic('installmentType')}>
                                     <option value="EQUAL">{t.installmentEqual}</option>
                                     <option value="DECREASING">{t.installmentDecreasing}</option>
                                 </select>

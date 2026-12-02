@@ -29,6 +29,8 @@ import {
     DEFAULT_LOAN_FORM_VALUES,
     type LoanFormValues,
     applyScreenshotExtraction,
+    extractedFields,
+    type LoanFormField,
     toUserLoanInput,
 } from './loanFormValues';
 
@@ -108,6 +110,8 @@ function LoadingState() {
 export function AuditApp() {
     const [formValues, setFormValues] = useState<LoanFormValues>(DEFAULT_LOAN_FORM_VALUES);
     const [isParsingScreenshot, setIsParsingScreenshot] = useState(false);
+    /** Fields filled from the uploaded document; cleared per field once the user edits it. */
+    const [importedFields, setImportedFields] = useState<ReadonlySet<LoanFormField>>(new Set());
     const [screenshotFeedback, setScreenshotFeedback] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [auditError, setAuditError] = useState<string | null>(null);
@@ -131,12 +135,19 @@ export function AuditApp() {
                 return;
             }
             setFormValues((current) => applyScreenshotExtraction(current, json.data));
+            setImportedFields(extractedFields(json.data));
             setScreenshotFeedback(json.data.confidenceNote || pl.screenshot.defaultFeedback);
         } catch {
             setScreenshotFeedback(pl.screenshot.genericError);
         } finally {
             setIsParsingScreenshot(false);
         }
+    }
+
+    function handleFormChange(next: LoanFormValues) {
+        const edited = [...importedFields].filter((k) => next[k] !== formValues[k]);
+        if (edited.length > 0) setImportedFields(new Set([...importedFields].filter((k) => !edited.includes(k))));
+        setFormValues(next);
     }
 
     async function handleRunAudit() {
@@ -237,7 +248,8 @@ export function AuditApp() {
                         )}
                         <LoanForm
                             values={formValues}
-                            onChange={setFormValues}
+                            onChange={handleFormChange}
+                            importedFields={importedFields}
                             onSubmit={handleRunAudit}
                             isSubmitting={isSubmitting}
                             isParsingScreenshot={isParsingScreenshot}
