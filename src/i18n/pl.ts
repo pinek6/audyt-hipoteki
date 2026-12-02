@@ -531,7 +531,7 @@ export const pl = {
     ],
     unlock: {
         title: 'Odblokuj nazwy Top 3 banków, pełny rozkład kosztów, listę haczyków i raport PDF ze wskazówkami',
-        betaHint: 'Wersja beta dla testów: wpisz kod START, aby odblokować raport za 0 zł (docelowo 39 zł).',
+        betaHint: 'Wersja testowa: wpisz kod START, aby odblokować pełny raport.',
         placeholder: 'Wpisz kod np. START',
         button: 'Odblokuj raport',
         success: 'Raport odblokowany!',

@@ -316,7 +316,7 @@ export function LoanForm({
                             </Field>
                             <Field label={t.monthlyOverpayment} hint={t.hints.monthlyOverpayment}>
                                 {(id, describedBy) => (
-                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="100" value={values.monthlyOverpayment} onChange={num('monthlyOverpayment')} className={inputClass} />
+                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="1" value={values.monthlyOverpayment} onChange={num('monthlyOverpayment')} className={inputClass} />
                                 )}
                             </Field>
                         </DetailGroup>
