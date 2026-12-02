@@ -56,6 +56,20 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     monthlyNetIncome: 8000,
 };
 
+/**
+ * True when the audit was run on the pre-filled example loan (the visitor clicked "Oblicz" without
+ * entering their own numbers). Stored with the audit so statistics can tell examples from real loans.
+ */
+export function isExampleLoan(input: Pick<UserLoanInput, 'currentBank' | 'remainingPrincipal' | 'remainingMonths' | 'currentInterestRate'>): boolean {
+    const d = DEFAULT_LOAN_FORM_VALUES;
+    return (
+        input.currentBank === d.currentBank &&
+        input.remainingPrincipal === d.remainingPrincipal &&
+        input.remainingMonths === d.remainingMonths &&
+        Math.abs(input.currentInterestRate - d.currentInterestRatePct / 100) < 1e-9
+    );
+}
+
 export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
     const margin = Number(values.currentMarginPct.replace(',', '.'));
     const hasMargin = values.currentMarginPct.trim() !== '' && Number.isFinite(margin);

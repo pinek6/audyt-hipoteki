@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyScreenshotExtraction, DEFAULT_LOAN_FORM_VALUES, extractedFields } from '../loanFormValues';
+import { applyScreenshotExtraction, DEFAULT_LOAN_FORM_VALUES, extractedFields, isExampleLoan, toUserLoanInput } from '../loanFormValues';
 import type { ScreenshotExtraction } from '@/lib/validation';
 
 describe('extractedFields', () => {
@@ -21,5 +21,16 @@ describe('extractedFields', () => {
         const d = { currentInterestRatePct: 7.1, currentMarginPct: 2.05 } as ScreenshotExtraction;
         const next = applyScreenshotExtraction(DEFAULT_LOAN_FORM_VALUES, d);
         for (const k of extractedFields(d)) expect(next[k]).not.toEqual(DEFAULT_LOAN_FORM_VALUES[k]);
+    });
+});
+
+describe('isExampleLoan', () => {
+    it('flags an audit run on the pre-filled example', () => {
+        expect(isExampleLoan(toUserLoanInput(DEFAULT_LOAN_FORM_VALUES))).toBe(true);
+    });
+
+    it('does not flag a loan with the user’s own numbers', () => {
+        expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, remainingPrincipal: 183777 }))).toBe(false);
+        expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, currentInterestRatePct: 8.04 }))).toBe(false);
     });
 });

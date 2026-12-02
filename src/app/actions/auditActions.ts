@@ -20,6 +20,7 @@ import {
 } from '@/lib/security';
 import { CONSENT_VERSION, MONITOR_CONSENT_VERSION, pl } from '@/i18n/pl';
 import { LEADS_ENABLED } from '@/lib/legal';
+import { isExampleLoan } from '@/components/audit/loanFormValues';
 
 export type ActionErrorCode =
     | 'INVALID_INPUT'
@@ -128,6 +129,7 @@ export async function executeRefinanceAudit(
             best_monthly_saving: result.bestOffer?.monthlySavingFirstMonth ?? 0,
             break_even_months: result.bestOffer?.breakEvenMonths ?? null,
             full_simulation_result: result,
+            is_example: isExampleLoan(input),
         })
         .select('id')
         .single();
