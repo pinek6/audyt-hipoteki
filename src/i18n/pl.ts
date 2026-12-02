@@ -68,7 +68,10 @@ export const pl = {
         hints: {
             interestRate: 'Oprocentowanie nominalne, nie RRSO.',
             propertyValue: 'Szacunkowa dzisiejsza wartość — potrzebna do LTV.',
-            monthlyInsurance: 'Tylko ubezpieczenie na życie / spłaty narzucone przez bank — bez ubezpieczenia mieszkania.',
+            monthlyInsurance: 'Tylko ubezpieczenie na życie / spłaty narzucone przez bank — bez ubezpieczenia mieszkania. Przy „% salda” wpisz obecną składkę z harmonogramu.',
+            insuranceMode: 'Wiele banków liczy składkę jako % salda kredytu (np. 0,0725% miesięcznie) — wtedy maleje wraz ze spłatą. Sprawdź w umowie (sekcja o kosztach / ubezpieczeniu).',
+            insurancePct: 'Stawka miesięczna z umowy, np. „0,0725% sumy ubezpieczenia za okres miesięczny”.',
+            insuranceRecalc: 'W którym miesiącu bank co roku przelicza składkę od aktualnego salda (np. nowy harmonogram w kwietniu). Do tego czasu liczymy obecną składkę.',
             earlyRepaymentFee: 'Zwykle 0%. Przy stopie zmiennej po 3 latach ustawowo 0%; przy stałej bank może naliczyć rekompensatę — sprawdź umowę.',
             currentMargin: 'Z umowy lub aplikacji banku. Bez niej przyjmiemy średnią rynkową.',
             oldestAge: 'Banki ograniczają wiek na koniec kredytu (70–75 lat).',
@@ -82,6 +85,15 @@ export const pl = {
         remainingMonths: 'Pozostało rat (mies.)',
         interestRate: 'Obecne oprocentowanie (%)',
         monthlyInsurance: 'Obecne ubezpieczenia (zł/mc)',
+        insuranceMode: 'Składka ubezpieczenia',
+        insuranceModeAmount: 'Stała kwota',
+        insuranceModePct: '% salda kredytu',
+        insurancePct: 'Stawka (% salda / mies.)',
+        insurancePctPlaceholder: 'np. 0,0725',
+        insuranceRecalc: 'Miesiąc przeliczenia',
+        insuranceRecalcMonthly: 'co miesiąc',
+        insuranceRecalcYearly: (month: string) => month,
+        months: ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'],
         propertyValue: 'Wartość nieruchomości (zł)',
         earlyRepaymentFee: 'Prowizja wyjścia (%)',
         currentLtv: 'Twoje aktualne LTV:',
@@ -217,6 +229,10 @@ export const pl = {
                 return 'Ubezpieczenie mieszkania pominięto po obu stronach — masz je w każdym banku, więc nie zmienia wyniku.';
             case 'BRIDGE_INSURANCE_EXCLUDED':
                 return 'Pominięto ubezpieczenie pomostowe (podwyższona marża do czasu wpisu hipoteki) — od 2022 r. bank zwraca je po wpisie.';
+            case 'CURRENT_INSURANCE_BALANCE_BASED':
+                return a.recalcMonth
+                    ? `Obecne ubezpieczenie liczone jako ${pct(a.monthlyPct, 4)} salda miesięcznie, przeliczane co roku (${pl.form.months[a.recalcMonth - 1]}) — do przeliczenia przyjęto obecną składkę.`
+                    : `Obecne ubezpieczenie liczone jako ${pct(a.monthlyPct, 4)} salda miesięcznie — maleje razem z kapitałem.`;
             case 'LIFETIME_INDEX_HELD_CONSTANT':
                 return `Koszt do końca kredytu liczony przy dzisiejszym POLSTR 1M (${pct(a.polstr)}) + marży banku, a ubezpieczenia — po obu stronach — tylko przez pierwsze 5 lat. Przyszłe stopy mogą się różnić.`;
         }

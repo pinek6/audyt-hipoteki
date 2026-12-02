@@ -24,6 +24,9 @@ export const userLoanInputSchema = z
         // Fixed-rate loans may charge compensation up to the bank's actual cost (art. 40), so allow up to 5%.
         currentEarlyRepaymentFeePct: z.number().finite().min(0).max(0.05),
         currentMonthlyInsurance: z.number().finite().min(0).max(10_000),
+        // Up to 0.5% of the balance per month (typical bank life insurance: 0.03-0.1%).
+        currentInsurancePctMonthly: z.number().finite().positive().max(0.005).optional(),
+        currentInsuranceRecalcMonth: z.number().int().min(1).max(12).optional(),
         propertyValue: z.number().finite().min(10_000).max(100_000_000),
         propertyType: z.enum(['APARTMENT', 'HOUSE']),
         isEcoHome: z.boolean(),

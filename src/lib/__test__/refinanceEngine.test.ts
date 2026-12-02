@@ -550,3 +550,37 @@ describe('insurance-driven savings', () => {
         expect(best.warnings.map((w) => w.code)).not.toContain('SAVINGS_MAINLY_FROM_INSURANCE');
     });
 });
+
+describe('current insurance as % of the balance', () => {
+    const loan: UserLoanInput = {
+        currentBank: 'BNP Paribas', remainingPrincipal: 205000, remainingMonths: 318, currentInterestRate: 0.052,
+        currentRateType: 'FIXED', fixedRateEndDate: '2027-04-20', currentMargin: 0.0285, currentReferenceIndex: 'WIBOR_3M',
+        installmentType: 'EQUAL', currentEarlyRepaymentFeePct: 0, currentMonthlyInsurance: 239.31,
+        propertyValue: 1500000, propertyType: 'HOUSE', isEcoHome: false, incomeSource: 'UOP', monthlyNetIncome: 12000,
+        referenceDate: '2026-12-02',
+    };
+    const fixed = runRefinanceAudit(loan, MOCK_OFFERS);
+    const yearly = runRefinanceAudit({ ...loan, currentInsurancePctMonthly: 0.000725, currentInsuranceRecalcMonth: 4 }, MOCK_OFFERS);
+    const monthly = runRefinanceAudit({ ...loan, currentInsurancePctMonthly: 0.000725 }, MOCK_OFFERS);
+
+    it('keeps the current premium until the yearly recalculation, then follows the balance', () => {
+        const payments = yearly.currentSchedule.map((p) => p.payment); // index = month (0 = start)
+        // December -> April: months 1-3 at the stated premium, month 4 recalculated from a ~204k balance.
+        expect(payments[3] - payments[4]).toBeGreaterThan(80);
+        expect(payments[1]).toBeCloseTo(payments[3], 0); // month 5 changes anyway: the fixed rate ends in April
+        expect(yearly.currentTotalInterestAndFees5Y).toBeLessThan(fixed.currentTotalInterestAndFees5Y - 5000);
+    });
+
+    it('recalculates every month when no month is given', () => {
+        expect(monthly.currentFirstMonthTotalOutflow - monthly.currentFirstMonthInstallment).toBeCloseTo(205000 * 0.000725, 2);
+        expect(monthly.currentTotalInterestAndFees5Y).toBeLessThan(yearly.currentTotalInterestAndFees5Y);
+    });
+
+    it('records the assumption and accepts the new fields in validation', () => {
+        expect(yearly.assumptions).toContainEqual({ code: 'CURRENT_INSURANCE_BALANCE_BASED', monthlyPct: 0.000725, recalcMonth: 4 });
+        const { referenceDate: _ignored, ...rest } = loan;
+        void _ignored;
+        expect(userLoanInputSchema.safeParse({ ...rest, currentInsurancePctMonthly: 0.000725, currentInsuranceRecalcMonth: 4 }).success).toBe(true);
+        expect(userLoanInputSchema.safeParse({ ...rest, currentInsurancePctMonthly: 0.0725 }).success).toBe(false);
+    });
+});

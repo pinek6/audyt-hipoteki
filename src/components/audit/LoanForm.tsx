@@ -286,11 +286,61 @@ export function LoanForm({
                                 </select>
                             )}
                         </Field>
+                        <Field label={t.insuranceMode} hint={t.hints.insuranceMode}>
+                            {(id, describedBy) => (
+                                <select
+                                    id={id}
+                                    aria-describedby={describedBy}
+                                    value={values.insuranceMode}
+                                    onChange={(e) => set('insuranceMode', e.target.value as LoanFormValues['insuranceMode'])}
+                                    className={inputClass}
+                                >
+                                    <option value="AMOUNT">{t.insuranceModeAmount}</option>
+                                    <option value="BALANCE_PCT">{t.insuranceModePct}</option>
+                                </select>
+                            )}
+                        </Field>
                         <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance} imported={imp('currentMonthlyInsurance')}>
                             {(id, describedBy) => (
                                 <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={ic('currentMonthlyInsurance')} />
                             )}
                         </Field>
+                        {values.insuranceMode === 'BALANCE_PCT' && (
+                            <>
+                                <Field label={t.insurancePct} hint={t.hints.insurancePct}>
+                                    {(id, describedBy) => (
+                                        <input
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder={t.insurancePctPlaceholder}
+                                            value={values.insurancePct}
+                                            onChange={(e) => set('insurancePct', e.target.value.replace(/[^0-9.,]/g, ''))}
+                                            className={inputClass}
+                                        />
+                                    )}
+                                </Field>
+                                <Field label={t.insuranceRecalc} hint={t.hints.insuranceRecalc}>
+                                    {(id, describedBy) => (
+                                        <select
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            value={values.insuranceRecalcMonth}
+                                            onChange={(e) => set('insuranceRecalcMonth', Number(e.target.value))}
+                                            className={inputClass}
+                                        >
+                                            <option value={0}>{t.insuranceRecalcMonthly}</option>
+                                            {t.months.map((name, i) => (
+                                                <option key={name} value={i + 1}>
+                                                    {t.insuranceRecalcYearly(name)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </Field>
+                            </>
+                        )}
                         <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
                             {(id, describedBy) => (
                                 <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />

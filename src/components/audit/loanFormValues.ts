@@ -16,6 +16,12 @@ export interface LoanFormValues {
     installmentType: InstallmentType;
     currentEarlyRepaymentFeePct: number;
     currentMonthlyInsurance: number;
+    /** How the current life insurance is charged: fixed amount or % of the balance. */
+    insuranceMode: 'AMOUNT' | 'BALANCE_PCT';
+    /** Monthly premium in % of the balance as typed, e.g. "0,0725". */
+    insurancePct: string;
+    /** Calendar month of the yearly recalculation (1-12); 0 = every month. */
+    insuranceRecalcMonth: number;
     propertyValue: number;
     propertyType: 'APARTMENT' | 'HOUSE';
     isEcoHome: boolean;
@@ -37,6 +43,9 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     installmentType: 'EQUAL',
     currentEarlyRepaymentFeePct: 0,
     currentMonthlyInsurance: 0,
+    insuranceMode: 'AMOUNT',
+    insurancePct: '',
+    insuranceRecalcMonth: 0,
     propertyValue: 650000,
     propertyType: 'APARTMENT',
     isEcoHome: false,
@@ -47,6 +56,8 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
 export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
     const margin = Number(values.currentMarginPct.replace(',', '.'));
     const hasMargin = values.currentMarginPct.trim() !== '' && Number.isFinite(margin);
+    const insurancePct = Number(values.insurancePct.replace(',', '.'));
+    const balanceInsurance = values.insuranceMode === 'BALANCE_PCT' && Number.isFinite(insurancePct) && insurancePct > 0;
     return {
         currentBank: values.currentBank,
         remainingPrincipal: Number(values.remainingPrincipal),
@@ -62,6 +73,9 @@ export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
         installmentType: values.installmentType,
         currentEarlyRepaymentFeePct: Number(values.currentEarlyRepaymentFeePct) / 100,
         currentMonthlyInsurance: Number(values.currentMonthlyInsurance),
+        currentInsurancePctMonthly: balanceInsurance ? insurancePct / 100 : undefined,
+        currentInsuranceRecalcMonth:
+            balanceInsurance && values.insuranceRecalcMonth > 0 ? values.insuranceRecalcMonth : undefined,
         propertyValue: Number(values.propertyValue),
         propertyType: values.propertyType,
         isEcoHome: values.isEcoHome,

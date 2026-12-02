@@ -67,6 +67,16 @@ export interface UserLoanInput {
     currentEarlyRepaymentFeePct: number; // e.g. 0.00 or 0.03
     /** Life / repayment insurance required by the current bank (PLN per month), without property insurance. */
     currentMonthlyInsurance: number;
+    /**
+     * Premium charged as a share of the balance per month (e.g. 0.000725 = 0.0725%). When set, the current
+     * insurance follows the falling balance instead of staying at currentMonthlyInsurance.
+     */
+    currentInsurancePctMonthly?: number;
+    /**
+     * Calendar month (1-12) in which the bank recalculates the premium from the balance (once a year).
+     * Until then currentMonthlyInsurance is charged. Absent = recalculated every month.
+     */
+    currentInsuranceRecalcMonth?: number;
     propertyValue: number;
     propertyType: 'APARTMENT' | 'HOUSE';
     isEcoHome: boolean;
@@ -121,7 +131,8 @@ export type AuditAssumption =
     | { code: 'VARIABLE_OFFERS_HELD_CONSTANT' }
     | { code: 'PROPERTY_INSURANCE_EXCLUDED' }
     | { code: 'BRIDGE_INSURANCE_EXCLUDED' }
-    | { code: 'LIFETIME_INDEX_HELD_CONSTANT'; polstr: number };
+    | { code: 'LIFETIME_INDEX_HELD_CONSTANT'; polstr: number }
+    | { code: 'CURRENT_INSURANCE_BALANCE_BASED'; monthlyPct: number; recalcMonth: number | null };
 
 export type Verdict = 'STRONGLY_RECOMMENDED' | 'WORTH_CONSIDERING' | 'NOT_WORTH_IT' | 'SUBSIDY_BLOCKED';
 
@@ -248,6 +259,24 @@ function calcMonthsBetween(fromDateStr: string | undefined, toDateStr: string | 
     return Math.max(0, diffMonths);
 }
 
+/**
+ * Current insurance: a fixed amount, or a share of the balance. With a yearly recalculation the current
+ * premium is charged until the first installment in the recalculation month.
+ */
+function currentInsuranceParams(input: UserLoanInput, today: string): Pick<ScheduleParams, 'monthlyFixedInsurance' | 'balanceInsurance'> {
+    const pctMonthly = input.currentInsurancePctMonthly;
+    if (!pctMonthly) return { monthlyFixedInsurance: input.currentMonthlyInsurance };
+    const recalcMonth = input.currentInsuranceRecalcMonth;
+    const initialPremium = input.currentMonthlyInsurance > 0 ? input.currentMonthlyInsurance : input.remainingPrincipal * pctMonthly;
+    if (!recalcMonth) {
+        return { balanceInsurance: { monthlyPct: pctMonthly, initialPremium, recalcEvery: 1, firstRecalcMonth: 1 } };
+    }
+    // Installment m falls roughly in calendar month (current month + m).
+    const currentMonth = new Date(today).getUTCMonth() + 1;
+    const firstRecalcMonth = (recalcMonth - currentMonth + 12) % 12 || 12;
+    return { balanceInsurance: { monthlyPct: pctMonthly, initialPremium, recalcEvery: 12, firstRecalcMonth } };
+}
+
 function isoDay(dateStr?: string): string {
     return (dateStr ? new Date(dateStr) : new Date()).toISOString().slice(0, 10);
 }
@@ -260,6 +289,8 @@ interface ScheduleParams {
     postChangeAnnualRate?: number;
     installmentType: InstallmentType;
     monthlyFixedInsurance?: number;
+    /** Premium as a share of the balance, recalculated every recalcEvery months starting at firstRecalcMonth. */
+    balanceInsurance?: { monthlyPct: number; initialPremium: number; recalcEvery: 1 | 12; firstRecalcMonth: number };
     lifeInsFirstYearPct?: number;
     lifeInsMonthlyPct?: number;
     lifeInsRequiredMonths?: number;
@@ -286,6 +317,7 @@ function simulateSchedule(params: ScheduleParams) {
         params.lifeInsFirstYearPct && params.lifeInsFirstYearPct > 0 ? 13 : 1;
     const lifeInsLastMonth = params.lifeInsRequiredMonths ?? 0;
 
+    let balancePremium = params.balanceInsurance?.initialPremium ?? 0;
     let totalInterest = 0;
     let totalInsuranceAndFees = 0;
     let firstMonthInstallment = 0;
@@ -319,6 +351,13 @@ function simulateSchedule(params: ScheduleParams) {
 
         const insuranceActive = params.insuranceLastMonth === undefined || m <= params.insuranceLastMonth;
         let monthlyFees = insuranceActive ? (params.monthlyFixedInsurance ?? 0) : 0;
+        const bi = params.balanceInsurance;
+        if (bi) {
+            const recalcNow =
+                bi.recalcEvery === 1 || (m >= bi.firstRecalcMonth && (m - bi.firstRecalcMonth) % 12 === 0);
+            if (recalcNow) balancePremium = balance * bi.monthlyPct;
+            if (insuranceActive) monthlyFees += balancePremium;
+        }
         if (insuranceActive && params.lifeInsMonthlyPct && m >= startMonthlyLifeInsFromMonth && m <= lifeInsLastMonth) {
             monthlyFees += balance * params.lifeInsMonthlyPct;
         }
@@ -557,6 +596,13 @@ export function runRefinanceAudit(
         { code: 'PROPERTY_INSURANCE_EXCLUDED' },
         { code: 'BRIDGE_INSURANCE_EXCLUDED' },
     ];
+    if (input.currentInsurancePctMonthly) {
+        assumptions.push({
+            code: 'CURRENT_INSURANCE_BALANCE_BASED',
+            monthlyPct: input.currentInsurancePctMonthly,
+            recalcMonth: input.currentInsuranceRecalcMonth ?? null,
+        });
+    }
     if (input.currentRateType === 'VARIABLE') {
         assumptions.push({ code: 'CURRENT_VARIABLE_RATE_HELD_CONSTANT' });
     } else if (monthsUntilFixedEnds === null) {
@@ -577,7 +623,7 @@ export function runRefinanceAudit(
         rateChangeAfterMonth: resetMonth,
         postChangeAnnualRate: currentPostFixedRate,
         installmentType: input.installmentType,
-        monthlyFixedInsurance: input.currentMonthlyInsurance,
+        ...currentInsuranceParams(input, today),
     };
     // 1. Current loan: 5-year view (chart, verdict) and whole remaining term (long-term comparison).
     const currentSim = simulateSchedule(currentParams);
