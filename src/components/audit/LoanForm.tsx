@@ -5,7 +5,7 @@ import { Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import { BANK_OPTIONS } from '@/lib/banks';
 import type { LoanFormField, LoanFormValues } from './loanFormValues';
-import { ScreenshotDropzone } from './ScreenshotDropzone';
+import { ScreenshotDropzone, type UploadFeedback } from './ScreenshotDropzone';
 
 interface LoanFormProps {
     values: LoanFormValues;
@@ -13,7 +13,7 @@ interface LoanFormProps {
     onSubmit: () => void;
     isSubmitting: boolean;
     isParsingScreenshot: boolean;
-    screenshotFeedback: string | null;
+    screenshotFeedback: UploadFeedback | null;
     onScreenshot: (file: File) => void;
     /** Fields filled from the uploaded document — highlighted so the user checks them. */
     importedFields: ReadonlySet<LoanFormField>;
@@ -156,18 +156,9 @@ export function LoanForm({
             </div>
 
             <div className="grid gap-4 lg:grid-cols-12">
-                {/* Screenshot shortcut */}
-                {/* Column layout: the drop zone fills the free height, the legend keeps its own space below it. */}
-                <div className="flex flex-col gap-2 lg:col-span-3">
-                    <div className="min-h-0 flex-1">
-                        <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
-                    </div>
-                    {importedFields.size > 0 && (
-                        <p className="flex items-start gap-1.5 text-xs text-sky-800">
-                            <span className="mt-0.5 h-3 w-3 shrink-0 rounded-sm border-2 border-sky-400 bg-sky-50" aria-hidden="true" />
-                            {t.importedLegend(importedFields.size)}
-                        </p>
-                    )}
+                {/* Document / screenshot shortcut */}
+                <div className="lg:col-span-3">
+                    <ScreenshotDropzone isParsing={isParsingScreenshot} feedback={screenshotFeedback} onFile={onScreenshot} />
                 </div>
 
                 {/* Basics: enough for a verdict */}

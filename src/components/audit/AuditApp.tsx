@@ -17,6 +17,7 @@ import {
 } from '@/app/actions/auditActions';
 import type { ScreenshotErrorCode } from '@/app/api/parse-screenshot/route';
 import { LoanForm } from './LoanForm';
+import type { UploadFeedback } from './ScreenshotDropzone';
 import { VerdictCard } from './VerdictCard';
 import { ComparisonPanel } from './ComparisonPanel';
 import { OfferList } from './OfferList';
@@ -112,7 +113,7 @@ export function AuditApp() {
     const [isParsingScreenshot, setIsParsingScreenshot] = useState(false);
     /** Fields filled from the uploaded document; cleared per field once the user edits it. */
     const [importedFields, setImportedFields] = useState<ReadonlySet<LoanFormField>>(new Set());
-    const [screenshotFeedback, setScreenshotFeedback] = useState<string | null>(null);
+    const [screenshotFeedback, setScreenshotFeedback] = useState<UploadFeedback | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [auditError, setAuditError] = useState<string | null>(null);
     const [session, setSession] = useState<AuditSession | null>(null);
@@ -131,14 +132,21 @@ export function AuditApp() {
             const json = (await res.json()) as ScreenshotResponse;
 
             if (!json.success) {
-                setScreenshotFeedback(pl.screenshot.errors[json.error] ?? pl.screenshot.genericError);
+                setScreenshotFeedback({ text: pl.screenshot.errors[json.error] ?? pl.screenshot.genericError, isError: true });
+                return;
+            }
+            const fields = extractedFields(json.data);
+            if (fields.size === 0) {
+                // Not a loan document (or nothing readable): say so without describing the file.
+                setScreenshotFeedback({ text: pl.screenshot.noLoanDetails, isError: true });
                 return;
             }
             setFormValues((current) => applyScreenshotExtraction(current, json.data));
-            setImportedFields(extractedFields(json.data));
-            setScreenshotFeedback(json.data.confidenceNote || pl.screenshot.defaultFeedback);
+            setImportedFields(fields);
+            // Short, factual summary built from what was actually filled in (not the model's free text).
+            setScreenshotFeedback({ text: pl.screenshot.imported([...fields].map((f) => pl.screenshot.fieldNames[f])), isError: false });
         } catch {
-            setScreenshotFeedback(pl.screenshot.genericError);
+            setScreenshotFeedback({ text: pl.screenshot.genericError, isError: true });
         } finally {
             setIsParsingScreenshot(false);
         }
