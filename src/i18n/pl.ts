@@ -52,6 +52,8 @@ export const pl = {
     beta: {
         label: 'Wersja testowa',
         text: 'Wyliczenia mogą zawierać błędy, a oferty banków są aktualizowane ręcznie. Każda uwaga pomaga:',
+        survey: 'wypełnij ankietę (1 min)',
+        or: 'lub',
         cta: 'napisz do nas',
         mailSubject: 'Kredyt Radar — opinia z testu',
     },

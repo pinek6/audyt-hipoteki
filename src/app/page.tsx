@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { pl } from '@/i18n/pl';
-import { FEEDBACK_EMAIL, OPERATOR } from '@/lib/legal';
+import { FEEDBACK_EMAIL, FEEDBACK_FORM_URL, OPERATOR } from '@/lib/legal';
 import { AuditApp } from '@/components/audit/AuditApp';
 
 export default function HomePage() {
@@ -27,6 +27,10 @@ export default function HomePage() {
             <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900">
                 <span className="mr-1.5 rounded-full bg-amber-200 px-2 py-0.5 font-semibold">{pl.beta.label}</span>
                 {pl.beta.text}{' '}
+                <a href={FEEDBACK_FORM_URL} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                    {pl.beta.survey}
+                </a>{' '}
+                {pl.beta.or}{' '}
                 {FEEDBACK_EMAIL ? (
                     <a
                         href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(pl.beta.mailSubject)}`}

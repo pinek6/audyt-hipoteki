@@ -26,5 +26,8 @@ export const LEADS_ENABLED = Boolean(
 /** Address for beta feedback (the operator's contact e-mail), or null when not configured. */
 export const FEEDBACK_EMAIL = process.env.NEXT_PUBLIC_OPERATOR_EMAIL?.trim() || null;
 
+/** Anonymous beta survey (Google Form). */
+export const FEEDBACK_FORM_URL = 'https://forms.gle/x9QvbgfzUQEN75wi6';
+
 /** Version of the terms and privacy policy shown on the pages. */
 export const LEGAL_DOCS_VERSION = '2026-12-01';
