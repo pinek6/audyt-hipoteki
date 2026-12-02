@@ -22,6 +22,8 @@ export interface LoanFormValues {
     insurancePct: string;
     /** Calendar month of the yearly recalculation (1-12); 0 = every month. */
     insuranceRecalcMonth: number;
+    /** Planned voluntary overpayment per month (PLN). */
+    monthlyOverpayment: number;
     propertyValue: number;
     propertyType: 'APARTMENT' | 'HOUSE';
     isEcoHome: boolean;
@@ -46,6 +48,7 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     insuranceMode: 'AMOUNT',
     insurancePct: '',
     insuranceRecalcMonth: 0,
+    monthlyOverpayment: 0,
     propertyValue: 650000,
     propertyType: 'APARTMENT',
     isEcoHome: false,
@@ -76,6 +79,7 @@ export function toUserLoanInput(values: LoanFormValues): UserLoanInput {
         currentInsurancePctMonthly: balanceInsurance ? insurancePct / 100 : undefined,
         currentInsuranceRecalcMonth:
             balanceInsurance && values.insuranceRecalcMonth > 0 ? values.insuranceRecalcMonth : undefined,
+        monthlyOverpayment: Number(values.monthlyOverpayment) > 0 ? Number(values.monthlyOverpayment) : undefined,
         propertyValue: Number(values.propertyValue),
         propertyType: values.propertyType,
         isEcoHome: values.isEcoHome,

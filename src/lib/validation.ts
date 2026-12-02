@@ -27,6 +27,7 @@ export const userLoanInputSchema = z
         // Up to 0.5% of the balance per month (typical bank life insurance: 0.03-0.1%).
         currentInsurancePctMonthly: z.number().finite().positive().max(0.005).optional(),
         currentInsuranceRecalcMonth: z.number().int().min(1).max(12).optional(),
+        monthlyOverpayment: z.number().finite().min(0).max(1_000_000).optional(),
         propertyValue: z.number().finite().min(10_000).max(100_000_000),
         propertyType: z.enum(['APARTMENT', 'HOUSE']),
         isEcoHome: z.boolean(),

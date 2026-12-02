@@ -77,6 +77,11 @@ export interface UserLoanInput {
      * Until then currentMonthlyInsurance is charged. Absent = recalculated every month.
      */
     currentInsuranceRecalcMonth?: number;
+    /**
+     * Planned voluntary overpayment per month (PLN), applied to the current loan and to every offer.
+     * The installment is recalculated after each overpayment (lower installment, same end date).
+     */
+    monthlyOverpayment?: number;
     propertyValue: number;
     propertyType: 'APARTMENT' | 'HOUSE';
     isEcoHome: boolean;
@@ -116,7 +121,9 @@ export type OfferWarning =
     | { code: 'JDG_MIN_MONTHS'; months: number }
     | { code: 'PARTLY_ESTIMATED_DATA' }
     /** Most of the 5-year gain comes from cheaper insurance/fees, not from the interest rate. */
-    | { code: 'SAVINGS_MAINLY_FROM_INSURANCE'; insuranceSavings: number; interestSavings: number };
+    | { code: 'SAVINGS_MAINLY_FROM_INSURANCE'; insuranceSavings: number; interestSavings: number }
+    /** Planned overpayments on a fixed-rate offer: the bank may charge compensation during the fixed period. */
+    | { code: 'OVERPAYMENT_FEE_RISK' };
 
 export type AuditAssumption =
     | { code: 'CREDITWORTHINESS_NOT_VERIFIED' }
@@ -132,7 +139,8 @@ export type AuditAssumption =
     | { code: 'PROPERTY_INSURANCE_EXCLUDED' }
     | { code: 'BRIDGE_INSURANCE_EXCLUDED' }
     | { code: 'LIFETIME_INDEX_HELD_CONSTANT'; polstr: number }
-    | { code: 'CURRENT_INSURANCE_BALANCE_BASED'; monthlyPct: number; recalcMonth: number | null };
+    | { code: 'CURRENT_INSURANCE_BALANCE_BASED'; monthlyPct: number; recalcMonth: number | null }
+    | { code: 'MONTHLY_OVERPAYMENT'; amount: number; payoffMonths: number | null };
 
 export type Verdict = 'STRONGLY_RECOMMENDED' | 'WORTH_CONSIDERING' | 'NOT_WORTH_IT' | 'SUBSIDY_BLOCKED';
 
@@ -297,6 +305,8 @@ interface ScheduleParams {
     accountMonthlyFee?: number;
     /** Last month in which insurance premiums are charged (unknown durations are capped in the whole-term view). */
     insuranceLastMonth?: number;
+    /** Voluntary overpayment per month; the installment is recalculated on the remaining term. */
+    monthlyOverpayment?: number;
     /** Months to simulate; defaults to the 5-year horizon. */
     horizonMonths?: number;
 }
@@ -309,7 +319,7 @@ function simulateSchedule(params: ScheduleParams) {
         params.installmentType === 'EQUAL'
             ? calcEqualInstallment(params.principal, activeRate, params.months)
             : 0;
-    const fixedPrincipalPart =
+    let fixedPrincipalPart =
         params.installmentType === 'DECREASING' ? params.principal / params.months : 0;
 
     // When the first-year life insurance premium is paid upfront, the monthly premium starts in month 13.
@@ -326,7 +336,14 @@ function simulateSchedule(params: ScheduleParams) {
     const monthlyCosts: number[] = [];
     const schedule: MonthlyPoint[] = [];
 
+    let payoffMonth: number | null = null;
     for (let m = 1; m <= horizon; m++) {
+        // Repaid early (overpayments): nothing more is paid, insurance included.
+        if (balance <= 0.005) {
+            monthlyCosts.push(0);
+            schedule.push({ month: m, payment: 0, cumulativeCost: roundToCents(totalInterest + totalInsuranceAndFees) });
+            continue;
+        }
         // Rate reset once the fixed-rate period ends.
         if (
             params.rateChangeAfterMonth !== null &&
@@ -378,7 +395,17 @@ function simulateSchedule(params: ScheduleParams) {
             payment: roundToCents(installment + monthlyFees),
             cumulativeCost: roundToCents(totalInterest + totalInsuranceAndFees),
         });
-        balance = Math.max(0, balance - principalPart);
+        const overpayment = params.monthlyOverpayment
+            ? Math.min(params.monthlyOverpayment, Math.max(0, balance - principalPart))
+            : 0;
+        balance = Math.max(0, balance - principalPart - overpayment);
+        if (balance <= 0.005 && payoffMonth === null) payoffMonth = m;
+        // Banks recalculate the installment after an overpayment (same end date, lower installment).
+        const termLeft = params.months - m;
+        if (overpayment > 0 && balance > 0.005 && termLeft > 0) {
+            if (params.installmentType === 'EQUAL') fixedEqualPmt = calcEqualInstallment(balance, activeRate, termLeft);
+            else fixedPrincipalPart = balance / termLeft;
+        }
     }
 
     return {
@@ -389,6 +416,7 @@ function simulateSchedule(params: ScheduleParams) {
         totalInterestAndFees: totalInterest + totalInsuranceAndFees,
         monthlyCosts,
         schedule,
+        payoffMonth,
     };
 }
 
@@ -596,6 +624,10 @@ export function runRefinanceAudit(
         { code: 'PROPERTY_INSURANCE_EXCLUDED' },
         { code: 'BRIDGE_INSURANCE_EXCLUDED' },
     ];
+    if (input.monthlyOverpayment) {
+        // Filled in below once the current loan's payoff month is known.
+        assumptions.push({ code: 'MONTHLY_OVERPAYMENT', amount: input.monthlyOverpayment, payoffMonths: null });
+    }
     if (input.currentInsurancePctMonthly) {
         assumptions.push({
             code: 'CURRENT_INSURANCE_BALANCE_BASED',
@@ -624,6 +656,7 @@ export function runRefinanceAudit(
         postChangeAnnualRate: currentPostFixedRate,
         installmentType: input.installmentType,
         ...currentInsuranceParams(input, today),
+        monthlyOverpayment: input.monthlyOverpayment,
     };
     // 1. Current loan: 5-year view (chart, verdict) and whole remaining term (long-term comparison).
     const currentSim = simulateSchedule(currentParams);
@@ -642,6 +675,11 @@ export function runRefinanceAudit(
         horizonMonths: input.remainingMonths,
         insuranceLastMonth: SIMULATION_HORIZON_MONTHS,
     });
+
+    const overpaymentAssumption = assumptions.find((a) => a.code === 'MONTHLY_OVERPAYMENT');
+    if (overpaymentAssumption && overpaymentAssumption.code === 'MONTHLY_OVERPAYMENT') {
+        overpaymentAssumption.payoffMonths = currentLifetime.payoffMonth;
+    }
 
     const baseResult = {
         ltv,
@@ -700,6 +738,7 @@ export function runRefinanceAudit(
             lifeInsMonthlyPct: offer.life_ins_monthly_pct,
             lifeInsRequiredMonths: offer.life_ins_required_months,
             accountMonthlyFee: offer.account_monthly_fee,
+            monthlyOverpayment: input.monthlyOverpayment,
         };
         const newSim = simulateSchedule(offerParams);
         const newLifetime = simulateSchedule({
@@ -740,7 +779,10 @@ export function runRefinanceAudit(
         const offerWarnings: OfferWarning[] =
             netSavings5Y > 0 && insuranceSavings5Y > netSavings5Y * INSURANCE_DRIVEN_SHARE
                 ? [...warnings, { code: 'SAVINGS_MAINLY_FROM_INSURANCE', insuranceSavings: insuranceSavings5Y, interestSavings: interestSavings5Y }]
-                : warnings;
+                : [...warnings];
+        if (input.monthlyOverpayment && offer.rate_type !== 'VARIABLE') {
+            offerWarnings.push({ code: 'OVERPAYMENT_FEE_RISK' });
+        }
         const netSavingsLifetime =
             currentLifetime.totalInterestAndFees - newLifetime.totalInterestAndFees - switchingCostTotal;
 

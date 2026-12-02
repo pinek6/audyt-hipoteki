@@ -63,12 +63,20 @@ export const pl = {
         basicsTitle: 'Podstawowe dane',
         basicsHint: 'Znajdziesz je w aplikacji banku w szczegółach kredytu.',
         detailsTitle: 'Doprecyzuj wynik',
-        detailsHint: 'Opcjonalne — ubezpieczenia, prowizja, dochód, wiek. Domyślne wartości są bezpieczne.',
+        detailsHint: 'Opcjonalne — marża, nadpłaty, ubezpieczenie, dochód. Domyślne wartości są bezpieczne.',
+        groups: {
+            loan: 'Obecny kredyt',
+            insurance: 'Ubezpieczenie na życie w obecnym banku',
+            borrower: 'Ty i nieruchomość',
+            borrowerHint: '— do sprawdzenia warunków banków',
+        },
+        monthlyOverpayment: 'Nadpłata (zł/mc)',
         or: 'lub wpisz ręcznie',
         hints: {
             interestRate: 'Oprocentowanie nominalne, nie RRSO.',
             propertyValue: 'Szacunkowa dzisiejsza wartość — potrzebna do LTV.',
             monthlyInsurance: 'Tylko ubezpieczenie na życie / spłaty narzucone przez bank — bez ubezpieczenia mieszkania. Przy „% salda” wpisz obecną składkę z harmonogramu.',
+            monthlyOverpayment: 'Planowana nadpłata: ile średnio nadpłacasz co miesiąc. Liczymy ją po obu stronach — przy szybkiej spłacie zysk ze zmiany banku jest dużo mniejszy.',
             insuranceMode: 'Wiele banków liczy składkę jako % salda kredytu (np. 0,0725% miesięcznie) — wtedy maleje wraz ze spłatą. Sprawdź w umowie (sekcja o kosztach / ubezpieczeniu).',
             insurancePct: 'Stawka miesięczna z umowy, np. „0,0725% sumy ubezpieczenia za okres miesięczny”.',
             insuranceRecalc: 'W którym miesiącu bank co roku przelicza składkę od aktualnego salda (np. nowy harmonogram w kwietniu). Do tego czasu liczymy obecną składkę.',
@@ -84,11 +92,11 @@ export const pl = {
         remainingPrincipal: 'Pozostały kapitał (zł)',
         remainingMonths: 'Pozostało rat (mies.)',
         interestRate: 'Obecne oprocentowanie (%)',
-        monthlyInsurance: 'Obecne ubezpieczenia (zł/mc)',
-        insuranceMode: 'Składka ubezpieczenia',
+        monthlyInsurance: 'Obecna składka (zł/mc)',
+        insuranceMode: 'Sposób naliczania',
         insuranceModeAmount: 'Stała kwota',
         insuranceModePct: '% salda kredytu',
-        insurancePct: 'Stawka (% salda / mies.)',
+        insurancePct: 'Stawka (% salda/mc)',
         insurancePctPlaceholder: 'np. 0,0725',
         insuranceRecalc: 'Miesiąc przeliczenia',
         insuranceRecalcMonthly: 'co miesiąc',
@@ -229,6 +237,10 @@ export const pl = {
                 return 'Ubezpieczenie mieszkania pominięto po obu stronach — masz je w każdym banku, więc nie zmienia wyniku.';
             case 'BRIDGE_INSURANCE_EXCLUDED':
                 return 'Pominięto ubezpieczenie pomostowe (podwyższona marża do czasu wpisu hipoteki) — od 2022 r. bank zwraca je po wpisie.';
+            case 'MONTHLY_OVERPAYMENT':
+                return a.payoffMonths
+                    ? `Uwzględniono nadpłatę ${pln(a.amount)} miesięcznie po obu stronach — przy tym tempie obecny kredyt spłacisz za ok. ${yearsAndMonthsPl(a.payoffMonths)}, więc koszty liczymy tylko do spłaty.`
+                    : `Uwzględniono nadpłatę ${pln(a.amount)} miesięcznie po obu stronach (z przeliczeniem raty po każdej nadpłacie).`;
             case 'CURRENT_INSURANCE_BALANCE_BASED':
                 return a.recalcMonth
                     ? `Obecne ubezpieczenie liczone jako ${pct(a.monthlyPct, 4)} salda miesięcznie, przeliczane co roku (${pl.form.months[a.recalcMonth - 1]}) — do przeliczenia przyjęto obecną składkę.`
@@ -279,6 +291,8 @@ export const pl = {
                     return `Przy działalności gospodarczej bank zwykle wymaga min. ${monthsPl(w.months)} jej prowadzenia.`;
                 case 'PARTLY_ESTIMATED_DATA':
                     return 'Część parametrów (np. koszt ubezpieczenia) pochodzi z zestawień rynkowych — potwierdź je w banku.';
+                case 'OVERPAYMENT_FEE_RISK':
+                    return 'Planujesz nadpłaty, a to oferta ze stałą stopą — bank może pobierać rekompensatę za nadpłaty w okresie stałej stopy. Sprawdź warunki przed złożeniem wniosku; wyliczenie jej nie uwzględnia.';
                 case 'SAVINGS_MAINLY_FROM_INSURANCE':
                     return `Zysk wynika głównie z tańszego ubezpieczenia (${signedPln(w.insuranceSavings)} w 5 lat), a nie z oprocentowania (${signedPln(w.interestSavings)}). Sprawdź najpierw, czy możesz obniżyć lub wypowiedzieć obecne ubezpieczenie bez zmiany banku.`;
             }

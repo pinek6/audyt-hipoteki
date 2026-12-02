@@ -584,3 +584,40 @@ describe('current insurance as % of the balance', () => {
         expect(userLoanInputSchema.safeParse({ ...rest, currentInsurancePctMonthly: 0.0725 }).success).toBe(false);
     });
 });
+
+describe('planned monthly overpayment', () => {
+    const loan: UserLoanInput = {
+        currentBank: 'BNP Paribas', remainingPrincipal: 204453, remainingMonths: 318, currentInterestRate: 0.052,
+        currentRateType: 'FIXED', fixedRateEndDate: '2027-04-20', currentMargin: 0.0285, currentReferenceIndex: 'WIBOR_3M',
+        installmentType: 'EQUAL', currentEarlyRepaymentFeePct: 0, currentMonthlyInsurance: 239.31,
+        currentInsurancePctMonthly: 0.000725, currentInsuranceRecalcMonth: 4,
+        propertyValue: 1500000, propertyType: 'HOUSE', isEcoHome: false, incomeSource: 'UOP', monthlyNetIncome: 12000,
+        referenceDate: '2026-12-02',
+    };
+    const without = runRefinanceAudit(loan, MOCK_OFFERS);
+    const withPlan = runRefinanceAudit({ ...loan, monthlyOverpayment: 10134 }, MOCK_OFFERS);
+
+    it('repays the loan early and stops costs (insurance included) after payoff', () => {
+        const a = withPlan.assumptions.find((x) => x.code === 'MONTHLY_OVERPAYMENT');
+        expect(a && a.code === 'MONTHLY_OVERPAYMENT' && a.payoffMonths).toBeGreaterThanOrEqual(18);
+        expect(a && a.code === 'MONTHLY_OVERPAYMENT' && a.payoffMonths).toBeLessThanOrEqual(21);
+        const last = withPlan.currentSchedule[withPlan.currentSchedule.length - 1];
+        const at30 = withPlan.currentSchedule[30];
+        expect(last.cumulativeCost).toBeCloseTo(at30.cumulativeCost, 2);
+        expect(last.payment).toBe(0);
+        expect(withPlan.currentTotalInterestAndFees5Y).toBeLessThan(without.currentTotalInterestAndFees5Y / 3);
+    });
+
+    it('shrinks the gain from switching and warns about fees on fixed-rate offers', () => {
+        expect(withPlan.bestOffer!.netSavings5Y).toBeLessThan(without.bestOffer!.netSavings5Y / 3);
+        expect(withPlan.rankedOffers.every((o) => o.warnings.some((w) => w.code === 'OVERPAYMENT_FEE_RISK'))).toBe(true);
+        expect(without.rankedOffers.some((o) => o.warnings.some((w) => w.code === 'OVERPAYMENT_FEE_RISK'))).toBe(false);
+    });
+
+    it('defaults to no overpayment', () => {
+        expect(without.assumptions.some((x) => x.code === 'MONTHLY_OVERPAYMENT')).toBe(false);
+        const { referenceDate: _date, ...rest } = loan;
+        void _date;
+        expect(userLoanInputSchema.safeParse({ ...rest, monthlyOverpayment: 10134 }).success).toBe(true);
+    });
+});

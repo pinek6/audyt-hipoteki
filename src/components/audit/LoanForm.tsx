@@ -101,6 +101,19 @@ function Checkbox({
     );
 }
 
+/** Titled group of fields inside the details panel. */
+function DetailGroup({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+    return (
+        <fieldset>
+            <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {title}
+                {hint && <span className="ml-1.5 font-normal normal-case tracking-normal text-slate-400">{hint}</span>}
+            </legend>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>
+        </fieldset>
+    );
+}
+
 export function LoanForm({
     values,
     onChange,
@@ -254,137 +267,153 @@ export function LoanForm({
                         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
                     </summary>
 
-                    <div className="grid grid-cols-2 gap-3 border-t border-slate-200 px-4 pb-4 pt-3 md:grid-cols-4">
-                        <Field label={t.currentMargin} hint={t.hints.currentMargin} imported={imp('currentMarginPct')}>
-                            {(id, describedBy) => (
-                                <input
-                                    id={id}
-                                    aria-describedby={describedBy}
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder={t.currentMarginPlaceholder}
-                                    value={values.currentMarginPct}
-                                    onChange={(e) => set('currentMarginPct', e.target.value.replace(/[^0-9.,]/g, ''))}
-                                    className={ic('currentMarginPct')}
-                                />
+                    <div className="space-y-4 border-t border-slate-200 px-4 pb-4 pt-3">
+                        {/* 1. The current loan: what drives its cost after today. */}
+                        <DetailGroup title={t.groups.loan}>
+                            <Field label={t.currentMargin} hint={t.hints.currentMargin} imported={imp('currentMarginPct')}>
+                                {(id, describedBy) => (
+                                    <input
+                                        id={id}
+                                        aria-describedby={describedBy}
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder={t.currentMarginPlaceholder}
+                                        value={values.currentMarginPct}
+                                        onChange={(e) => set('currentMarginPct', e.target.value.replace(/[^0-9.,]/g, ''))}
+                                        className={ic('currentMarginPct')}
+                                    />
+                                )}
+                            </Field>
+                            <Field label={t.referenceIndex} imported={imp('currentReferenceIndex')}>
+                                {(id) => (
+                                    <select
+                                        id={id}
+                                        value={values.currentReferenceIndex}
+                                        onChange={(e) => set('currentReferenceIndex', e.target.value as LoanFormValues['currentReferenceIndex'])}
+                                        className={ic('currentReferenceIndex')}
+                                    >
+                                        <option value="">{t.referenceIndexUnknown}</option>
+                                        {(Object.keys(t.referenceIndices) as (keyof typeof t.referenceIndices)[]).map((k) => (
+                                            <option key={k} value={k}>
+                                                {t.referenceIndices[k]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                            </Field>
+                            <Field label={t.installmentType} imported={imp('installmentType')}>
+                                {(id) => (
+                                    <select id={id} value={values.installmentType} onChange={(e) => set('installmentType', e.target.value as LoanFormValues['installmentType'])} className={ic('installmentType')}>
+                                        <option value="EQUAL">{t.installmentEqual}</option>
+                                        <option value="DECREASING">{t.installmentDecreasing}</option>
+                                    </select>
+                                )}
+                            </Field>
+                            <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
+                                {(id, describedBy) => (
+                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
+                                )}
+                            </Field>
+                            <Field label={t.monthlyOverpayment} hint={t.hints.monthlyOverpayment}>
+                                {(id, describedBy) => (
+                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="100" value={values.monthlyOverpayment} onChange={num('monthlyOverpayment')} className={inputClass} />
+                                )}
+                            </Field>
+                        </DetailGroup>
+
+                        {/* 2. Insurance required by the current bank. */}
+                        <DetailGroup title={t.groups.insurance}>
+                            <Field label={t.insuranceMode} hint={t.hints.insuranceMode}>
+                                {(id, describedBy) => (
+                                    <select
+                                        id={id}
+                                        aria-describedby={describedBy}
+                                        value={values.insuranceMode}
+                                        onChange={(e) => set('insuranceMode', e.target.value as LoanFormValues['insuranceMode'])}
+                                        className={inputClass}
+                                    >
+                                        <option value="AMOUNT">{t.insuranceModeAmount}</option>
+                                        <option value="BALANCE_PCT">{t.insuranceModePct}</option>
+                                    </select>
+                                )}
+                            </Field>
+                            <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance} imported={imp('currentMonthlyInsurance')}>
+                                {(id, describedBy) => (
+                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={ic('currentMonthlyInsurance')} />
+                                )}
+                            </Field>
+                            {values.insuranceMode === 'BALANCE_PCT' && (
+                                <>
+                                    <Field label={t.insurancePct} hint={t.hints.insurancePct}>
+                                        {(id, describedBy) => (
+                                            <input
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder={t.insurancePctPlaceholder}
+                                                value={values.insurancePct}
+                                                onChange={(e) => set('insurancePct', e.target.value.replace(/[^0-9.,]/g, ''))}
+                                                className={inputClass}
+                                            />
+                                        )}
+                                    </Field>
+                                    <Field label={t.insuranceRecalc} hint={t.hints.insuranceRecalc}>
+                                        {(id, describedBy) => (
+                                            <select
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                value={values.insuranceRecalcMonth}
+                                                onChange={(e) => set('insuranceRecalcMonth', Number(e.target.value))}
+                                                className={inputClass}
+                                            >
+                                                <option value={0}>{t.insuranceRecalcMonthly}</option>
+                                                {t.months.map((name, i) => (
+                                                    <option key={name} value={i + 1}>
+                                                        {t.insuranceRecalcYearly(name)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+                                    </Field>
+                                </>
                             )}
-                        </Field>
-                        <Field label={t.referenceIndex} imported={imp('currentReferenceIndex')}>
-                            {(id) => (
-                                <select
-                                    id={id}
-                                    value={values.currentReferenceIndex}
-                                    onChange={(e) => set('currentReferenceIndex', e.target.value as LoanFormValues['currentReferenceIndex'])}
-                                    className={ic('currentReferenceIndex')}
-                                >
-                                    <option value="">{t.referenceIndexUnknown}</option>
-                                    {(Object.keys(t.referenceIndices) as (keyof typeof t.referenceIndices)[]).map((k) => (
-                                        <option key={k} value={k}>
-                                            {t.referenceIndices[k]}
-                                        </option>
-                                    ))}
-                                </select>
-                            )}
-                        </Field>
-                        <Field label={t.insuranceMode} hint={t.hints.insuranceMode}>
-                            {(id, describedBy) => (
-                                <select
-                                    id={id}
-                                    aria-describedby={describedBy}
-                                    value={values.insuranceMode}
-                                    onChange={(e) => set('insuranceMode', e.target.value as LoanFormValues['insuranceMode'])}
-                                    className={inputClass}
-                                >
-                                    <option value="AMOUNT">{t.insuranceModeAmount}</option>
-                                    <option value="BALANCE_PCT">{t.insuranceModePct}</option>
-                                </select>
-                            )}
-                        </Field>
-                        <Field label={t.monthlyInsurance} hint={t.hints.monthlyInsurance} imported={imp('currentMonthlyInsurance')}>
-                            {(id, describedBy) => (
-                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" min={0} step="0.01" value={values.currentMonthlyInsurance} onChange={num('currentMonthlyInsurance')} className={ic('currentMonthlyInsurance')} />
-                            )}
-                        </Field>
-                        {values.insuranceMode === 'BALANCE_PCT' && (
-                            <>
-                                <Field label={t.insurancePct} hint={t.hints.insurancePct}>
-                                    {(id, describedBy) => (
-                                        <input
-                                            id={id}
-                                            aria-describedby={describedBy}
-                                            type="text"
-                                            inputMode="decimal"
-                                            placeholder={t.insurancePctPlaceholder}
-                                            value={values.insurancePct}
-                                            onChange={(e) => set('insurancePct', e.target.value.replace(/[^0-9.,]/g, ''))}
-                                            className={inputClass}
-                                        />
-                                    )}
-                                </Field>
-                                <Field label={t.insuranceRecalc} hint={t.hints.insuranceRecalc}>
-                                    {(id, describedBy) => (
-                                        <select
-                                            id={id}
-                                            aria-describedby={describedBy}
-                                            value={values.insuranceRecalcMonth}
-                                            onChange={(e) => set('insuranceRecalcMonth', Number(e.target.value))}
-                                            className={inputClass}
-                                        >
-                                            <option value={0}>{t.insuranceRecalcMonthly}</option>
-                                            {t.months.map((name, i) => (
-                                                <option key={name} value={i + 1}>
-                                                    {t.insuranceRecalcYearly(name)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    )}
-                                </Field>
-                            </>
-                        )}
-                        <Field label={t.earlyRepaymentFee} hint={t.hints.earlyRepaymentFee}>
-                            {(id, describedBy) => (
-                                <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.1" min={0} max={5} value={values.currentEarlyRepaymentFeePct} onChange={num('currentEarlyRepaymentFeePct')} className={inputClass} />
-                            )}
-                        </Field>
-                        <Field label={t.propertyType}>
-                            {(id) => (
-                                <select id={id} value={values.propertyType} onChange={(e) => set('propertyType', e.target.value as LoanFormValues['propertyType'])} className={inputClass}>
-                                    <option value="APARTMENT">{t.propertyApartment}</option>
-                                    <option value="HOUSE">{t.propertyHouse}</option>
-                                </select>
-                            )}
-                        </Field>
-                        <Field label={t.installmentType} imported={imp('installmentType')}>
-                            {(id) => (
-                                <select id={id} value={values.installmentType} onChange={(e) => set('installmentType', e.target.value as LoanFormValues['installmentType'])} className={ic('installmentType')}>
-                                    <option value="EQUAL">{t.installmentEqual}</option>
-                                    <option value="DECREASING">{t.installmentDecreasing}</option>
-                                </select>
-                            )}
-                        </Field>
-                        <Field label={t.netIncome}>
-                            {(id) => (
-                                <input id={id} type="number" inputMode="decimal" min={1000} value={values.monthlyNetIncome} onChange={num('monthlyNetIncome')} className={inputClass} />
-                            )}
-                        </Field>
-                        <Field label={t.incomeSource}>
-                            {(id) => (
-                                <select id={id} value={values.incomeSource} onChange={(e) => set('incomeSource', e.target.value as LoanFormValues['incomeSource'])} className={inputClass}>
-                                    <option value="UOP">{t.incomeUop}</option>
-                                    <option value="JDG">{t.incomeJdg}</option>
-                                </select>
-                            )}
-                        </Field>
-                        <Field label={t.oldestAge} hint={t.hints.oldestAge}>
-                            {(id, describedBy) => (
-                                <input id={id} aria-describedby={describedBy} type="number" inputMode="numeric" min={18} max={75} value={values.oldestBorrowerAge} onChange={num('oldestBorrowerAge')} className={inputClass} />
-                            )}
-                        </Field>
-                        <div className="col-span-2 flex flex-col justify-end md:col-span-3">
-                            <Checkbox checked={values.isEcoHome} onChange={(v) => set('isEcoHome', v)}>
-                                {t.ecoHome}
-                            </Checkbox>
-                        </div>
+                        </DetailGroup>
+
+                        {/* 3. Borrower and property: used only to check banks' eligibility rules. */}
+                        <DetailGroup title={t.groups.borrower} hint={t.groups.borrowerHint}>
+                            <Field label={t.propertyType}>
+                                {(id) => (
+                                    <select id={id} value={values.propertyType} onChange={(e) => set('propertyType', e.target.value as LoanFormValues['propertyType'])} className={inputClass}>
+                                        <option value="APARTMENT">{t.propertyApartment}</option>
+                                        <option value="HOUSE">{t.propertyHouse}</option>
+                                    </select>
+                                )}
+                            </Field>
+                            <Field label={t.netIncome}>
+                                {(id) => (
+                                    <input id={id} type="number" inputMode="decimal" min={1000} value={values.monthlyNetIncome} onChange={num('monthlyNetIncome')} className={inputClass} />
+                                )}
+                            </Field>
+                            <Field label={t.incomeSource}>
+                                {(id) => (
+                                    <select id={id} value={values.incomeSource} onChange={(e) => set('incomeSource', e.target.value as LoanFormValues['incomeSource'])} className={inputClass}>
+                                        <option value="UOP">{t.incomeUop}</option>
+                                        <option value="JDG">{t.incomeJdg}</option>
+                                    </select>
+                                )}
+                            </Field>
+                            <Field label={t.oldestAge} hint={t.hints.oldestAge}>
+                                {(id, describedBy) => (
+                                    <input id={id} aria-describedby={describedBy} type="number" inputMode="numeric" min={18} max={75} value={values.oldestBorrowerAge} onChange={num('oldestBorrowerAge')} className={inputClass} />
+                                )}
+                            </Field>
+                            <div className="col-span-2 flex flex-col justify-end md:col-span-4">
+                                <Checkbox checked={values.isEcoHome} onChange={(v) => set('isEcoHome', v)}>
+                                    {t.ecoHome}
+                                </Checkbox>
+                            </div>
+                        </DetailGroup>
                     </div>
                 </details>
 

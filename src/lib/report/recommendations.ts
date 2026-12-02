@@ -78,7 +78,9 @@ export function buildRecommendations(audit: AuditView): Recommendation[] {
         recs.push({ code: 'LONG_TERM_ALTERNATIVE', rank: altRank + 1, extra: alt.extraLifetimeSavings });
     }
     recs.push({ code: 'REFUND_UPFRONT_COSTS' });
-    if (best.goldenMiddleMonthsSaved > GOLDEN_MIDDLE_MIN_MONTHS) {
+    // Golden middle is an overpayment strategy; skip it when the user already overpays.
+    const overpays = audit.assumptions.some((x) => x.code === 'MONTHLY_OVERPAYMENT');
+    if (!overpays && best.goldenMiddleMonthsSaved > GOLDEN_MIDDLE_MIN_MONTHS) {
         recs.push({
             code: 'GOLDEN_MIDDLE',
             monthsSaved: best.goldenMiddleMonthsSaved,
