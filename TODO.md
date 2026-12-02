@@ -53,7 +53,7 @@ re-check, so this should ship within a month of going live.
 - [ ] Update `last_checked_at` / `last_notified_at`; avoid re-sending the same alert
 
 ## Screenshot parsing
-- [ ] Enable Gemini paid tier with a spending cap (priority during overloads; paid-tier data is not used for training)
+- [x] Enable Gemini paid tier with a spending cap (2026-12-02: billing on, 50 PLN budget alert) (priority during overloads; paid-tier data is not used for training)
 - [ ] Check `gemini-3.5-flash-lite` accuracy on real bank screenshots (it is the fallback model)
 - [ ] Optional: client-side Tesseract.js fallback when Gemini is unavailable
 
@@ -63,12 +63,12 @@ RRSO/not an offer" note, draft terms (/regulamin) and privacy policy (/polityka-
 notices at forms, separate phone-contact consent for leads, AI-processing notice at upload, retention job.
 
 ### Blockers (before sharing the link publicly)
-- [ ] **Gemini paid tier** — the Gemini API terms allow only Paid Services when serving users in the
+- [x] **Gemini paid tier** (done 2026-12-02) — the Gemini API terms allow only Paid Services when serving users in the
       EEA/CH/UK, and on the free tier Google may use submitted content. Enable billing (Cloud project with an
       active billing account) — the privacy policy already says "płatny interfejs API".
 - [ ] **Operator identity**: register a business (JDG / sp. z o.o.) and fill NEXT_PUBLIC_OPERATOR_* in Vercel —
       the terms and privacy policy show "[uzupełnij]" placeholders until then.
-- [ ] **Run migration v1.5** and enable pg_cron so the retention promised in the privacy policy is enforced.
+- [x] **Run migration v1.5** and enable pg_cron (done 2026-12-02) so the retention promised in the privacy policy is enforced.
 - [ ] **Lawyer review** of /regulamin and /polityka-prywatnosci (drafts, versioned in src/lib/legal.ts).
 
 ### Credit law (ustawa o kredycie hipotecznym, Dz.U. 2025 poz. 720)
