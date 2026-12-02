@@ -21,7 +21,8 @@ export const maxDuration = 30;
 const GEMINI_TOTAL_TIMEOUT_MS = 24_000;
 /** Time given to a non-final attempt before moving on (a hanging model should not eat the budget). */
 const GEMINI_ATTEMPT_TIMEOUT_MS = 9_000;
-const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
+// gemini-3.8-flash was too slow for documents (timeouts at 9 s per attempt, 2026-12-02); 3.5-flash answers in 1-4 s.
+const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash';
 /** Optional second model used when the primary one stays overloaded. */
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL;
 const RETRY_DELAY_MS = 1_000;
