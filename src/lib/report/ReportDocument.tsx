@@ -110,6 +110,14 @@ function signedPln(value: number): string {
     return `${value > 0 ? '+' : '−'}${pln(Math.abs(value))}`;
 }
 
+/** A negative switching cost is a net bonus: say so instead of printing a confusing minus. */
+function switchingLabel(value: number): string {
+    return value < 0 ? pl.comparison.table.bonus(value) : signedPln(value);
+}
+
+/** The final comparison table lists at most this many offers. */
+const ALL_OFFERS_TABLE_LIMIT = 5;
+
 function formatDate(d: Date): string {
     return d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Warsaw' });
 }
@@ -198,7 +206,7 @@ function Comparison({ input, audit, offer }: { input: ReportLoanInput; audit: Au
         ...(offer.termMonths !== input.remainingMonths
             ? [{ label: tt.term, current: pl.comparison.termValue(input.remainingMonths), after: pl.comparison.termValue(offer.termMonths), diff: '' }]
             : []),
-        { label: tt.switchingCost, current: pln(0), after: signedPln(offer.switchingCostTotal), diff: signedPln(offer.switchingCostTotal) },
+        { label: tt.switchingCost, current: pln(0), after: switchingLabel(offer.switchingCostTotal), diff: signedPln(offer.switchingCostTotal) },
         { label: tt.cost5y, current: pln(currentTotal), after: pln(offer.totalInterestAndFees5Y), diff: signedPln(offer.totalInterestAndFees5Y - currentTotal) },
         { label: tt.total5y, current: pln(currentTotal), after: pln(offerTotal), diff: signedPln(offerTotal - currentTotal), bold: true },
         ...(offer.totalInterestAndFeesLifetime !== undefined
@@ -412,7 +420,8 @@ function NumberedList({ title, items }: { title: string; items: string[] }) {
 /** Every offer that beats the current loan over 5 years, side by side with the current loan. */
 function AllBetterOffers({ input, audit }: { input: ReportLoanInput; audit: AuditView }) {
     const ta = t.allOffers;
-    const better = audit.rankedOffers.filter((o) => o.netSavings5Y > 0);
+    const allBetter = audit.rankedOffers.filter((o) => o.netSavings5Y > 0);
+    const better = allBetter.slice(0, ALL_OFFERS_TABLE_LIMIT);
     const currentInsurance = audit.currentFirstMonthTotalOutflow - audit.currentFirstMonthInstallment;
     const cols = ['24%', '9%', '11%', '10%', '11%', '12%', '11%', '12%'];
     const head = [ta.variant, ta.rate, ta.installment, ta.insurance, ta.switchingCost, ta.cost5y, ta.net5y, ta.netLifetime];
@@ -432,7 +441,7 @@ function AllBetterOffers({ input, audit }: { input: ReportLoanInput; audit: Audi
                 pct(o.nominalRate),
                 pln(o.firstMonthInstallment),
                 pln(o.firstMonthInsuranceAndFees),
-                signedPln(o.switchingCostTotal),
+                switchingLabel(o.switchingCostTotal),
                 pln(o.totalInterestAndFees5Y + o.switchingCostTotal),
                 signedPln(o.netSavings5Y),
                 signedPln(o.netSavingsLifetime),
@@ -467,6 +476,9 @@ function AllBetterOffers({ input, audit }: { input: ReportLoanInput; audit: Audi
                     </View>
                 ))}
             </View>
+            {allBetter.length > better.length && (
+                <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 3 }}>{ta.moreOffers(allBetter.length)}</Text>
+            )}
             <Text style={{ fontSize: 7, color: C.muted, marginTop: 3 }}>{ta.footnote}</Text>
         </View>
     );

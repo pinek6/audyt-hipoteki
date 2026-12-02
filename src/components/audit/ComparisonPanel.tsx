@@ -73,6 +73,18 @@ function ComparisonTable({
                         <td className="px-3 py-2 text-right tabular-nums">{pln(offer.firstMonthTotalOutflow)}</td>
                         <DiffCell value={offer.firstMonthTotalOutflow - audit.currentFirstMonthTotalOutflow} />
                     </tr>
+                    <tr className="text-slate-500">
+                        <th scope="row" className="py-1.5 pl-6 pr-3 text-left font-normal">{tt.firstInstallment}</th>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pln(audit.currentFirstMonthInstallment)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pln(offer.firstMonthInstallment)}</td>
+                        <DiffCell value={offer.firstMonthInstallment - audit.currentFirstMonthInstallment} />
+                    </tr>
+                    <tr className="text-slate-500">
+                        <th scope="row" className="py-1.5 pl-6 pr-3 text-left font-normal">{tt.firstInsurance}</th>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pln(audit.currentFirstMonthTotalOutflow - audit.currentFirstMonthInstallment)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pln(offer.firstMonthInsuranceAndFees)}</td>
+                        <DiffCell value={offer.firstMonthInsuranceAndFees - (audit.currentFirstMonthTotalOutflow - audit.currentFirstMonthInstallment)} />
+                    </tr>
                     {offer.termMonths !== currentRemainingMonths && (
                         <tr>
                             <th scope="row" className="px-3 py-2 text-left font-normal">{tt.term}</th>
@@ -84,7 +96,9 @@ function ComparisonTable({
                     <tr>
                         <th scope="row" className="px-3 py-2 text-left font-normal">{tt.switchingCost}</th>
                         <td className="px-3 py-2 text-right tabular-nums">{pln(0)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{signedPln(offer.switchingCostTotal)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                            {offer.switchingCostTotal < 0 ? tt.bonus(offer.switchingCostTotal) : signedPln(offer.switchingCostTotal)}
+                        </td>
                         <DiffCell value={offer.switchingCostTotal} />
                     </tr>
                     <tr>

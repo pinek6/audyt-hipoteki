@@ -522,3 +522,31 @@ describe('validation - partner lead consents', () => {
         expect(partnerLeadSchema.safeParse({ ...lead, consentGiven: false }).success).toBe(false);
     });
 });
+
+describe('insurance-driven savings', () => {
+    // Rate slightly above the ING offer, but an expensive current insurance premium.
+    const loan: UserLoanInput = {
+        currentBank: 'BNP Paribas', remainingPrincipal: 205000, remainingMonths: 318, currentInterestRate: 0.054,
+        currentRateType: 'FIXED', installmentType: 'EQUAL', currentEarlyRepaymentFeePct: 0, currentMonthlyInsurance: 400,
+        propertyValue: 1500000, propertyType: 'APARTMENT', isEcoHome: false, incomeSource: 'UOP', monthlyNetIncome: 12000,
+    };
+
+    it('splits the 5-year gain into interest and insurance parts', () => {
+        const best = runRefinanceAudit(loan, MOCK_OFFERS).bestOffer!;
+        expect(best.interestSavings5Y + best.insuranceSavings5Y - best.switchingCostTotal).toBeCloseTo(best.netSavings5Y, 6);
+    });
+
+    it('flags a gain that comes mostly from insurance and never gives it the top verdict', () => {
+        const result = runRefinanceAudit(loan, MOCK_OFFERS);
+        const best = result.bestOffer!;
+        expect(best.insuranceSavings5Y).toBeGreaterThan(best.netSavings5Y * 0.5);
+        expect(best.warnings.map((w) => w.code)).toContain('SAVINGS_MAINLY_FROM_INSURANCE');
+        expect(best.netSavings5Y).toBeGreaterThan(15000);
+        expect(result.verdict).not.toBe('STRONGLY_RECOMMENDED');
+    });
+
+    it('does not flag a gain driven by a lower rate', () => {
+        const best = runRefinanceAudit({ ...loan, currentInterestRate: 0.0803, currentMonthlyInsurance: 0 }, MOCK_OFFERS).bestOffer!;
+        expect(best.warnings.map((w) => w.code)).not.toContain('SAVINGS_MAINLY_FROM_INSURANCE');
+    });
+});

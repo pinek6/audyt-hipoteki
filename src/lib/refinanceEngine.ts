@@ -104,7 +104,9 @@ export type OfferWarning =
     | { code: 'SAME_BANK_AS_CURRENT' }
     | { code: 'TERM_SHORTENED_FOR_AGE'; termMonths: number; maxAge: number }
     | { code: 'JDG_MIN_MONTHS'; months: number }
-    | { code: 'PARTLY_ESTIMATED_DATA' };
+    | { code: 'PARTLY_ESTIMATED_DATA' }
+    /** Most of the 5-year gain comes from cheaper insurance/fees, not from the interest rate. */
+    | { code: 'SAVINGS_MAINLY_FROM_INSURANCE'; insuranceSavings: number; interestSavings: number };
 
 export type AuditAssumption =
     | { code: 'CREDITWORTHINESS_NOT_VERIFIED' }
@@ -149,6 +151,10 @@ export interface OfferSimulation {
     };
     breakEvenMonths: number | null; // 0 = profitable from day one, null = no payback within 60 months
     netSavings5Y: number;
+    /** Part of the 5-year gain from interest (current interest − offer interest). */
+    interestSavings5Y: number;
+    /** Part of the 5-year gain from insurance and fees (current − offer, switching cost excluded). */
+    insuranceSavings5Y: number;
     totalInterestAndFees5Y: number;
     /** Interest + insurance + fees until the loan is repaid, minus the current loan's, minus switching cost. */
     netSavingsLifetime: number;
@@ -339,6 +345,8 @@ function simulateSchedule(params: ScheduleParams) {
     return {
         firstMonthInstallment,
         firstMonthFees,
+        totalInterest,
+        totalInsuranceAndFees,
         totalInterestAndFees: totalInterest + totalInsuranceAndFees,
         monthlyCosts,
         schedule,
@@ -481,11 +489,17 @@ function checkEligibility(offer: BankOffer, input: UserLoanInput, ltv: number, t
     return { eligible: true, termMonths, warnings };
 }
 
+/** Above this share of the net gain coming from insurance/fees, the gain counts as insurance-driven. */
+export const INSURANCE_DRIVEN_SHARE = 0.5;
+
 function scoreVerdict(bestOffer: OfferSimulation | null): { verdict: Verdict; auditScore: number } {
     if (!bestOffer) return { verdict: 'NOT_WORTH_IT', auditScore: 2.5 };
 
     const breakEven = bestOffer.breakEvenMonths ?? 99;
-    if (bestOffer.netSavings5Y >= 15000 && breakEven <= 12) {
+    // A gain mostly from insurance is real but less certain (the current premium can often be cut without
+    // switching), so it never earns the top verdict on its own.
+    const insuranceDriven = bestOffer.warnings.some((w) => w.code === 'SAVINGS_MAINLY_FROM_INSURANCE');
+    if (bestOffer.netSavings5Y >= 15000 && breakEven <= 12 && !insuranceDriven) {
         return {
             verdict: 'STRONGLY_RECOMMENDED',
             auditScore: Math.min(9.9, Number((7.5 + bestOffer.netSavings5Y / 20000).toFixed(1))),
@@ -673,6 +687,14 @@ export function runRefinanceAudit(
         const monthlySavingFirstMonth = baseResult.currentFirstMonthTotalOutflow - firstMonthTotalOutflow;
 
         const netSavings5Y = currentSim.totalInterestAndFees - newSim.totalInterestAndFees - switchingCostTotal;
+        const interestSavings5Y = currentSim.totalInterest - newSim.totalInterest;
+        const insuranceSavings5Y = currentSim.totalInsuranceAndFees - newSim.totalInsuranceAndFees;
+        // Insurance savings are less certain than a contractual rate: the current premium may be
+        // recalculated, cancelled or renegotiated without switching banks.
+        const offerWarnings: OfferWarning[] =
+            netSavings5Y > 0 && insuranceSavings5Y > netSavings5Y * INSURANCE_DRIVEN_SHARE
+                ? [...warnings, { code: 'SAVINGS_MAINLY_FROM_INSURANCE', insuranceSavings: insuranceSavings5Y, interestSavings: interestSavings5Y }]
+                : warnings;
         const netSavingsLifetime =
             currentLifetime.totalInterestAndFees - newLifetime.totalInterestAndFees - switchingCostTotal;
 
@@ -737,13 +759,15 @@ export function runRefinanceAudit(
             },
             breakEvenMonths,
             netSavings5Y,
+            interestSavings5Y,
+            insuranceSavings5Y,
             totalInterestAndFees5Y: newSim.totalInterestAndFees,
             netSavingsLifetime,
             totalInterestAndFeesLifetime: newLifetime.totalInterestAndFees,
             goldenMiddleMonthsSaved: golden.monthsSaved,
             goldenMiddleTotalInterestSaved: golden.totalInterestSaved,
             notesForUser: offer.notes_for_user,
-            warnings,
+            warnings: offerWarnings,
             verifiedAt: offer.verified_at ?? null,
             sourceName: offer.source_name ?? null,
             sourceUrl: offer.source_url ?? null,

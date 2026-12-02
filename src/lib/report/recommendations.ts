@@ -7,6 +7,7 @@ export type Recommendation =
     | { code: 'FIXED_ENDING_SOON'; months: number }
     | { code: 'CHECK_EXIT_FEE'; amount: number }
     | { code: 'REVIEW_INSURANCE' }
+    | { code: 'CUT_CURRENT_INSURANCE'; insuranceSavings: number; interestSavings: number }
     | { code: 'MARGIN_AFTER_FIXED'; index: string; margin: number }
     | { code: 'REFUND_UPFRONT_COSTS' }
     | { code: 'GOLDEN_MIDDLE'; monthsSaved: number; interestSaved: number }
@@ -54,6 +55,11 @@ export function buildRecommendations(audit: AuditView): Recommendation[] {
     }
     if (audit.assumptions.some((a) => a.code === 'CURRENT_RATE_RESETS' && a.basis === 'MARKET_ESTIMATE')) {
         recs.push({ code: 'PROVIDE_CONTRACT_MARGIN' });
+    }
+    const insuranceDriven = best.warnings.find((w) => w.code === 'SAVINGS_MAINLY_FROM_INSURANCE');
+    if (insuranceDriven) {
+        // First check the cheaper fix: lower or drop the current insurance without switching banks.
+        recs.push({ code: 'CUT_CURRENT_INSURANCE', insuranceSavings: insuranceDriven.insuranceSavings, interestSavings: insuranceDriven.interestSavings });
     }
     recs.push({ code: 'COMPARE_TOP_OFFERS', count: Math.min(3, audit.rankedOffers.length) });
     recs.push({ code: 'NEGOTIATE_CURRENT_BANK' });

@@ -19,6 +19,8 @@ export const CONSENT_VERSION = '2026-12-01.2';
 export const MONITOR_CONSENT_VERSION = '2026-12-01.2';
 
 const pln = (value: number) => `${Math.round(value).toLocaleString('pl-PL')} zł`;
+/** Signed amount: "+1 200 zł" / "−300 zł". */
+const signedPln = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${pln(Math.abs(value))}`;
 const pct = (value: number, digits = 2) => `${(value * 100).toFixed(digits).replace('.', ',')}%`;
 
 function monthsPl(n: number): string {
@@ -261,6 +263,8 @@ export const pl = {
                     return `Przy działalności gospodarczej bank zwykle wymaga min. ${monthsPl(w.months)} jej prowadzenia.`;
                 case 'PARTLY_ESTIMATED_DATA':
                     return 'Część parametrów (np. koszt ubezpieczenia) pochodzi z zestawień rynkowych — potwierdź je w banku.';
+                case 'SAVINGS_MAINLY_FROM_INSURANCE':
+                    return `Zysk wynika głównie z tańszego ubezpieczenia (${signedPln(w.insuranceSavings)} w 5 lat), a nie z oprocentowania (${signedPln(w.interestSavings)}). Sprawdź najpierw, czy możesz obniżyć lub wypowiedzieć obecne ubezpieczenie bez zmiany banku.`;
             }
         },
         rejectedSummary: (count: number) => `Odrzucone oferty: ${count}`,
@@ -320,6 +324,7 @@ export const pl = {
             firstPayment: 'Rata + ubezpieczenia (1. mies.)',
             firstInstallment: 'w tym rata kredytu',
             firstInsurance: 'w tym ubezpieczenia i opłaty',
+            bonus: (value: number) => `premia ${pln(Math.abs(value))}`,
             switchingCost: 'Jednorazowy koszt zmiany',
             cost5y: 'Odsetki i ubezpieczenia (5 lat)',
             total5y: 'Razem koszt (5 lat)',
@@ -404,8 +409,9 @@ export const pl = {
             cost5y: 'Koszt 5 lat*',
             net5y: 'Zysk 5 lat',
             netLifetime: 'Zysk do końca*',
+            moreOffers: (n: number) => `Pokazano 5 najlepszych z ${n} korzystniejszych ofert — pozostałe są w aplikacji.`,
             footnote:
-                'Ubezp. = ubezpieczenia i opłaty w 1. miesiącu. Zysk 5 lat = zysk netto po kosztach zmiany. * Koszt 5 lat = odsetki, ubezpieczenia i opłaty w ciągu 5 lat wraz z jednorazowym kosztem zmiany banku. Zysk do końca: szacunek przy dzisiejszych stopach (po okresie stałej stopy wskaźnik + marża). Ujemny koszt zmiany oznacza premię banku wyższą niż koszty.',
+                'Ubezp. = ubezpieczenia i opłaty w 1. miesiącu. Zysk 5 lat = zysk netto po kosztach zmiany. * Koszt 5 lat = odsetki, ubezpieczenia i opłaty w ciągu 5 lat wraz z jednorazowym kosztem zmiany banku. Zysk do końca: szacunek przy dzisiejszych stopach (po okresie stałej stopy wskaźnik + marża). „Premia” w kolumnie kosztu zmiany: bank dopłaca więcej, niż wynoszą koszty przeniesienia.',
         },
         rateTypes: { FIXED: 'stała (okresowo)', VARIABLE: 'zmienna' },
         notProvided: 'nie podano',
@@ -430,6 +436,8 @@ export const pl = {
                     return `Twoja stała stopa kończy się za ${monthsPl(r.months)}. Zaplanuj zmianę tak, aby nowy kredyt ruszył przed tym terminem — po nim bank może zaproponować mniej korzystny aneks.`;
                 case 'CHECK_EXIT_FEE':
                     return `Obecny bank może pobrać ok. ${pln(r.amount)} za wcześniejszą spłatę. Sprawdź w umowie, do kiedy obowiązuje ta prowizja — czasem opłaca się poczekać kilka miesięcy.`;
+                case 'CUT_CURRENT_INSURANCE':
+                    return `Najpierw sprawdź tańszą drogę: ${pln(r.insuranceSavings)} z wyliczonego zysku to różnica w ubezpieczeniach, a w odsetkach ${signedPln(r.interestSavings)}. Zapytaj obecny bank, czy składkę można przeliczyć od aktualnego salda (np. po nadpłatach) albo wypowiedzieć ubezpieczenie, i sprawdź w umowie, czy rezygnacja nie podnosi marży. Potem przelicz audyt z nową kwotą ubezpieczenia.`;
                 case 'REVIEW_INSURANCE':
                     return 'Porównaj warunki ubezpieczenia na życie: jak długo jest wymagane, czy możesz przedstawić własną polisę i ile kosztuje po pierwszym roku.';
                 case 'MARGIN_AFTER_FIXED':
