@@ -189,9 +189,12 @@ function Comparison({ input, audit, offer }: { input: ReportLoanInput; audit: Au
     const tt = pl.comparison.table;
     const currentTotal = audit.currentTotalInterestAndFees5Y;
     const offerTotal = offer.totalInterestAndFees5Y + offer.switchingCostTotal;
-    const rows: { label: string; current: string; after: string; diff: string; bold?: boolean }[] = [
+    const currentFirstInsurance = audit.currentFirstMonthTotalOutflow - audit.currentFirstMonthInstallment;
+    const rows: { label: string; current: string; after: string; diff: string; bold?: boolean; sub?: boolean }[] = [
         { label: tt.rate, current: pct(input.currentInterestRate), after: pct(offer.nominalRate), diff: `${((offer.nominalRate - input.currentInterestRate) * 100).toFixed(2).replace('.', ',')} p.p.` },
         { label: tt.firstPayment, current: pln(audit.currentFirstMonthTotalOutflow), after: pln(offer.firstMonthTotalOutflow), diff: signedPln(offer.firstMonthTotalOutflow - audit.currentFirstMonthTotalOutflow) },
+        { label: tt.firstInstallment, current: pln(audit.currentFirstMonthInstallment), after: pln(offer.firstMonthInstallment), diff: signedPln(offer.firstMonthInstallment - audit.currentFirstMonthInstallment), sub: true },
+        { label: tt.firstInsurance, current: pln(currentFirstInsurance), after: pln(offer.firstMonthInsuranceAndFees), diff: signedPln(offer.firstMonthInsuranceAndFees - currentFirstInsurance), sub: true },
         ...(offer.termMonths !== input.remainingMonths
             ? [{ label: tt.term, current: pl.comparison.termValue(input.remainingMonths), after: pl.comparison.termValue(offer.termMonths), diff: '' }]
             : []),
@@ -221,7 +224,7 @@ function Comparison({ input, audit, offer }: { input: ReportLoanInput; audit: Au
                 </View>
                 {rows.map((r, idx) => (
                     <View key={r.label} style={[idx === rows.length - 1 ? s.trLast : s.tr, r.bold ? { backgroundColor: C.surface } : {}]}>
-                        <Text style={[s.td, { width: cols[0].w }, r.bold ? { fontWeight: 700 } : {}]}>{r.label}</Text>
+                        <Text style={[s.td, { width: cols[0].w }, r.bold ? { fontWeight: 700 } : {}, r.sub ? { paddingLeft: 14, color: C.muted } : {}]}>{r.label}</Text>
                         <Text style={[s.tdNum, { width: cols[1].w }, r.bold ? { fontWeight: 700 } : {}]}>{r.current}</Text>
                         <Text style={[s.tdNum, { width: cols[2].w }, r.bold ? { fontWeight: 700 } : {}]}>{r.after}</Text>
                         <Text style={[s.tdNum, { width: cols[3].w, fontWeight: 600 }]}>{r.diff}</Text>
@@ -406,6 +409,69 @@ function NumberedList({ title, items }: { title: string; items: string[] }) {
     );
 }
 
+/** Every offer that beats the current loan over 5 years, side by side with the current loan. */
+function AllBetterOffers({ input, audit }: { input: ReportLoanInput; audit: AuditView }) {
+    const ta = t.allOffers;
+    const better = audit.rankedOffers.filter((o) => o.netSavings5Y > 0);
+    const currentInsurance = audit.currentFirstMonthTotalOutflow - audit.currentFirstMonthInstallment;
+    const cols = ['24%', '9%', '11%', '10%', '11%', '12%', '11%', '12%'];
+    const head = [ta.variant, ta.rate, ta.installment, ta.insurance, ta.switchingCost, ta.cost5y, ta.net5y, ta.netLifetime];
+    const cell = (i: number, bold = false) => [s.tdNum, { width: cols[i], paddingHorizontal: 3 }, i === 0 ? { textAlign: 'left' as const } : {}, bold ? { fontWeight: 700 } : {}];
+    const rows = [
+        {
+            key: 'current',
+            name: ta.currentLoan,
+            detail: input.currentBank,
+            values: [pct(input.currentInterestRate), pln(audit.currentFirstMonthInstallment), pln(currentInsurance), pln(0), pln(audit.currentTotalInterestAndFees5Y), '—', '—'],
+        },
+        ...better.map((o) => ({
+            key: o.offerId,
+            name: `#${audit.rankedOffers.indexOf(o) + 1} ${o.bankName}`,
+            detail: o.offerName,
+            values: [
+                pct(o.nominalRate),
+                pln(o.firstMonthInstallment),
+                pln(o.firstMonthInsuranceAndFees),
+                signedPln(o.switchingCostTotal),
+                pln(o.totalInterestAndFees5Y + o.switchingCostTotal),
+                signedPln(o.netSavings5Y),
+                signedPln(o.netSavingsLifetime),
+            ],
+        })),
+    ];
+    return (
+        <View style={s.section}>
+            <Text style={s.h2} minPresenceAhead={80}>
+                {ta.title}
+            </Text>
+            <Text style={{ fontSize: 8, color: C.muted, marginBottom: 4 }}>{ta.intro(better.length)}</Text>
+            <View style={[s.table, { fontSize: 7.5 }]}>
+                <View style={[s.tr, { backgroundColor: C.surface }]} fixed>
+                    {head.map((h, i) => (
+                        <Text key={h} style={[s.th, { width: cols[i], paddingHorizontal: 3, textAlign: i === 0 ? 'left' : 'right' }]}>
+                            {h}
+                        </Text>
+                    ))}
+                </View>
+                {rows.map((r, idx) => (
+                    <View key={r.key} wrap={false} style={[idx === rows.length - 1 ? s.trLast : s.tr, idx === 0 ? { backgroundColor: C.surface } : {}]}>
+                        <View style={{ width: cols[0], padding: 5, paddingHorizontal: 3 }}>
+                            <Text style={{ fontWeight: 600 }}>{r.name}</Text>
+                            <Text style={{ fontSize: 6.5, color: C.muted }}>{r.detail}</Text>
+                        </View>
+                        {r.values.map((v, i) => (
+                            <Text key={i} style={cell(i + 1, i === 5 && idx > 0)}>
+                                {v}
+                            </Text>
+                        ))}
+                    </View>
+                ))}
+            </View>
+            <Text style={{ fontSize: 7, color: C.muted, marginTop: 3 }}>{ta.footnote}</Text>
+        </View>
+    );
+}
+
 export function ReportDocument({ data }: { data: ReportData }) {
     const { audit, input } = data;
     const best = audit.bestOffer;
@@ -447,6 +513,8 @@ export function ReportDocument({ data }: { data: ReportData }) {
                     <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 4 }}>{pl.rankingInfo}</Text>
                     <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 2 }}>{pl.ratesNotice}</Text>
                 </View>
+
+                {showOfferDetails && audit.rankedOffers.some((o) => o.netSavings5Y > 0) && <AllBetterOffers input={input} audit={audit} />}
 
                 <View style={s.footerRule} fixed />
                 <Text style={[s.footerText, { left: 40 }]} fixed>
