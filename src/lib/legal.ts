@@ -15,5 +15,16 @@ export const LEAD_PARTNER = {
     knfRegistryNo: process.env.NEXT_PUBLIC_LEAD_PARTNER_KNF || '[uzupełnij: nr w rejestrze KNF]',
 };
 
+/**
+ * Lead hand-off to the intermediary is offered only once the partner is configured
+ * (signed agreement + KNF register entry). Until then the UI hides it and the action rejects it.
+ */
+export const LEADS_ENABLED = Boolean(
+    process.env.NEXT_PUBLIC_LEAD_PARTNER_NAME?.trim() && process.env.NEXT_PUBLIC_LEAD_PARTNER_KNF?.trim()
+);
+
+/** Address for beta feedback (the operator's contact e-mail), or null when not configured. */
+export const FEEDBACK_EMAIL = process.env.NEXT_PUBLIC_OPERATOR_EMAIL?.trim() || null;
+
 /** Version of the terms and privacy policy shown on the pages. */
 export const LEGAL_DOCS_VERSION = '2026-12-01';

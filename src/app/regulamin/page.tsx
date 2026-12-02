@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { LegalPage, type LegalSection } from '@/components/legal/LegalPage';
-import { LEAD_PARTNER, OPERATOR } from '@/lib/legal';
+import { LEAD_PARTNER, LEADS_ENABLED, OPERATOR } from '@/lib/legal';
 
 export const metadata: Metadata = { title: 'Regulamin — Audytor Refinansowania' };
 
@@ -16,7 +16,8 @@ const sections: LegalSection[] = [
         title: 'Rodzaj i zakres usług',
         paragraphs: [
             'Serwis udostępnia kalkulator, który na podstawie danych wpisanych przez użytkownika szacuje opłacalność refinansowania kredytu hipotecznego, porównując obecny kredyt z wybranymi ofertami banków.',
-            'Usługi: (1) audyt — bezpłatny wynik z werdyktem i kluczowymi liczbami; (2) pełny raport — szczegóły ofert i raport PDF, odblokowywany kodem; (3) odczyt danych z wgranego zrzutu ekranu lub dokumentu; (4) „Strażnik Stóp” — powiadomienia e-mail; (5) przekazanie wyliczeń pośrednikowi kredytowemu na wniosek użytkownika.',
+            'Usługi: (1) audyt — bezpłatny wynik z werdyktem i kluczowymi liczbami; (2) pełny raport — szczegóły ofert i raport PDF, odblokowywany kodem; (3) odczyt danych z wgranego zrzutu ekranu lub dokumentu; (4) „Strażnik Stóp” — powiadomienia e-mail (w wersji testowej: zapis na listę, wysyłka po uruchomieniu funkcji)' +
+                (LEADS_ENABLED ? '; (5) przekazanie wyliczeń pośrednikowi kredytowemu na wniosek użytkownika.' : '.'),
         ],
     },
     {
@@ -42,12 +43,12 @@ const sections: LegalSection[] = [
             'Umowa o świadczenie usługi audytu zostaje zawarta z chwilą uruchomienia audytu i rozwiązana z chwilą opuszczenia serwisu. Usługę „Strażnik Stóp” można zakończyć w każdej chwili, wycofując zgodę.',
         ],
     },
-    {
+    ...(LEADS_ENABLED ? [{
         title: 'Przekazanie wyliczeń pośrednikowi',
         paragraphs: [
             `Na wyraźny wniosek i za zgodą użytkownika jego imię, numer telefonu i parametry audytu przekazujemy ${LEAD_PARTNER.name} — pośrednikowi kredytu hipotecznego wpisanemu do rejestru KNF (${LEAD_PARTNER.knfRegistryNo}). Usługodawca nie jest pośrednikiem kredytowym i nie uczestniczy w zawieraniu umowy kredytu. Usługodawca może otrzymywać od pośrednika wynagrodzenie za przekazanie kontaktu; nie wpływa ono na ranking ofert.`,
         ],
-    },
+    }] : []),
     {
         title: 'Odpowiedzialność',
         paragraphs: [

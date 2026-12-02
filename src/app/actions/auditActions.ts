@@ -19,6 +19,7 @@ import {
     isValidPromoCode,
 } from '@/lib/security';
 import { CONSENT_VERSION, MONITOR_CONSENT_VERSION, pl } from '@/i18n/pl';
+import { LEADS_ENABLED } from '@/lib/legal';
 
 export type ActionErrorCode =
     | 'INVALID_INPUT'
@@ -177,6 +178,7 @@ export async function submitPartnerLead(rawRequest: unknown): Promise<ActionResu
         return { ok: false, error: consentMissing ? 'CONSENT_REQUIRED' : 'INVALID_INPUT' };
     }
     const lead = parsed.data;
+    if (!LEADS_ENABLED) return { ok: false, error: 'INVALID_INPUT' };
 
     if (!(await consumeRateLimit(RATE_LIMITS.lead))) return { ok: false, error: 'RATE_LIMITED' };
 

@@ -47,6 +47,12 @@ export const pl = {
     footer:
         'Narzędzie ma charakter wyłącznie edukacyjno-analityczny. Wyliczenia nie stanowią oferty w rozumieniu Kodeksu cywilnego, reklamy kredytu, usługi doradczej ani pośrednictwa kredytowego w rozumieniu ustawy o kredycie hipotecznym. Ostateczne warunki, w tym RRSO, określa bank.',
     footerLinks: { terms: 'Regulamin', privacy: 'Polityka prywatności', contact: 'Kontakt' },
+    beta: {
+        label: 'Wersja testowa',
+        text: 'Wyliczenia mogą zawierać błędy, a oferty banków są aktualizowane ręcznie. Każda uwaga pomaga:',
+        cta: 'napisz do nas',
+        mailSubject: 'Audytor Refinansowania — opinia z testu',
+    },
     privacyNotice: 'Administratorem danych jest operator serwisu. Szczegóły, w tym Twoje prawa: ',
     form: {
         title: 'Parametry Twojego obecnego kredytu',
@@ -309,9 +315,11 @@ export const pl = {
             `Uwaga: oferta #${rank} jest droższa w pierwszych 5 latach, ale dzięki niższej marży po okresie stałej stopy do końca kredytu może zaoszczędzić dodatkowo ok. ${pln(extra)}.`,
     },
     monitoring: {
-        eyebrow: 'Strażnik Stóp • bezpłatnie',
+        eyebrow: 'Strażnik Stóp • beta • bezpłatnie',
         title: 'Powiadomimy Cię, gdy refinansowanie zacznie się opłacać',
         intro: 'Dziś zmiana banku Ci się nie zwróci. Rynek jednak się zmienia — RPP obniża stopy, banki wprowadzają promocje i premie za przeniesienie kredytu.',
+        betaNote:
+            'Wersja testowa: wysyłkę powiadomień właśnie uruchamiamy. Zapisz się — pierwszą wiadomość dostaniesz, gdy funkcja ruszy, a do tego czasu nie wyślemy nic.',
         bullets: [
             'Co miesiąc przeliczymy Twój kredyt na aktualnych ofertach banków.',
             'Napiszemy tylko wtedy, gdy zysk netto przekroczy wybrany próg — zero spamu.',
@@ -327,7 +335,7 @@ export const pl = {
         submit: 'Włącz powiadomienia',
         submitting: 'Zapisuję...',
         success: (email: string) =>
-            `Gotowe! Strażnik Stóp czuwa. Napiszemy na ${email}, gdy refinansowanie zacznie się opłacać.`,
+            `Zapisano! Gdy uruchomimy powiadomienia, napiszemy na ${email}, jeśli refinansowanie zacznie się opłacać.`,
         details: 'Pokaż szczegóły wyliczeń',
         detailsHint: 'Wykres, porównanie i oferty, które sprawdziliśmy',
         expertLink: 'Chcesz negocjować obniżkę marży w obecnym banku? Poproś o kontakt pośrednika kredytowego (0 zł)',

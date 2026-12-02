@@ -51,6 +51,7 @@ export function MonitoringCard({ monthsUntilFixedEnds, onSubmit }: MonitoringCar
             </div>
 
             <div className="space-y-4 px-5 py-5 sm:px-6">
+                <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">{t.betaNote}</p>
                 <ul className="space-y-2 text-sm text-slate-700">
                     {t.bullets.map((b) => (
                         <li key={b} className="flex items-start gap-2">

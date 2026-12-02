@@ -5,7 +5,8 @@ import { LEGAL_DOCS_VERSION } from '@/lib/legal';
 
 export interface LegalSection {
     title: string;
-    paragraphs: ReactNode[];
+    /** Falsy entries are skipped (lets pages drop optional paragraphs inline). */
+    paragraphs: (ReactNode | false)[];
 }
 
 /** Shared layout for the terms of service and privacy policy. */
@@ -25,7 +26,7 @@ export function LegalPage({ title, sections }: { title: string; sections: LegalS
                                 §{i + 1}. {s.title}
                             </h2>
                             <div className="space-y-2">
-                                {s.paragraphs.map((p, j) => (
+                                {s.paragraphs.filter(Boolean).map((p, j) => (
                                     <p key={j}>{p}</p>
                                 ))}
                             </div>

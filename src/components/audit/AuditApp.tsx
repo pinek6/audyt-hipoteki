@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Calculator, ChevronDown, Pencil, PhoneCall, RefreshCw } from 'lucide-react';
 import { pl } from '@/i18n/pl';
+import { LEADS_ENABLED } from '@/lib/legal';
 import type { AuditView } from '@/lib/auditView';
 import type { UserLoanInput } from '@/lib/refinanceEngine';
 import type { ScreenshotExtraction } from '@/lib/validation';
@@ -320,6 +321,7 @@ export function AuditApp() {
                                             <OfferList audit={audit}>
                                                 <div className="space-y-3 border-t border-slate-100 pt-4">
                                                     {!audit.isUnlocked && <UnlockPanel onUnlock={handleUnlock} />}
+                                                    {LEADS_ENABLED && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setShowLeadModal(true)}
@@ -328,6 +330,7 @@ export function AuditApp() {
                                                         <PhoneCall className="h-4 w-4 shrink-0" />
                                                         {pl.lead.cta}
                                                     </button>
+                                                    )}
                                                 </div>
                                             </OfferList>
                                         )}
@@ -338,6 +341,7 @@ export function AuditApp() {
                                                     monthsUntilFixedEnds={audit.monthsUntilFixedEnds}
                                                     onSubmit={handleMonitorSubmit}
                                                 />
+                                                {LEADS_ENABLED && (
                                                 <button
                                                     type="button"
                                                     onClick={() => setShowLeadModal(true)}
@@ -346,6 +350,7 @@ export function AuditApp() {
                                                     <PhoneCall className="h-3.5 w-3.5 shrink-0" />
                                                     {pl.monitoring.expertLink}
                                                 </button>
+                                                )}
                                             </>
                                         )}
                                         <OfferFeedbackCard onSubmit={handleFeedbackSubmit} />
@@ -357,7 +362,7 @@ export function AuditApp() {
                 </section>
             </div>
 
-            {showLeadModal && <LeadModal onSubmit={handleLeadSubmit} onClose={() => setShowLeadModal(false)} />}
+            {LEADS_ENABLED && showLeadModal && <LeadModal onSubmit={handleLeadSubmit} onClose={() => setShowLeadModal(false)} />}
         </>
     );
 }
