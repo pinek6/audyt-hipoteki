@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { LegalPage, type LegalSection } from '@/components/legal/LegalPage';
 import { LEAD_PARTNER, LEADS_ENABLED, OPERATOR } from '@/lib/legal';
 
-export const metadata: Metadata = { title: 'Polityka prywatności — Audytor Refinansowania' };
+export const metadata: Metadata = { title: 'Polityka prywatności — Kredyt Radar' };
 
 // Information required by GDPR art. 13, per processing purpose.
 const sections: LegalSection[] = [

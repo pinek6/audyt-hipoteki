@@ -2,14 +2,14 @@ import type { Metadata } from 'next';
 import { LegalPage, type LegalSection } from '@/components/legal/LegalPage';
 import { LEAD_PARTNER, LEADS_ENABLED, OPERATOR } from '@/lib/legal';
 
-export const metadata: Metadata = { title: 'Regulamin — Audytor Refinansowania' };
+export const metadata: Metadata = { title: 'Regulamin — Kredyt Radar' };
 
 // Terms of service required by the Act on providing services by electronic means (UŚUDE, art. 8).
 const sections: LegalSection[] = [
     {
         title: 'Usługodawca',
         paragraphs: [
-            `Serwis „Audytor Refinansowania” prowadzi ${OPERATOR.name}, ${OPERATOR.address}, NIP ${OPERATOR.taxId}, e-mail: ${OPERATOR.email} („Usługodawca”).`,
+            `Serwis „Kredyt Radar” prowadzi ${OPERATOR.name}, ${OPERATOR.address}, NIP ${OPERATOR.taxId}, e-mail: ${OPERATOR.email} („Usługodawca”).`,
         ],
     },
     {

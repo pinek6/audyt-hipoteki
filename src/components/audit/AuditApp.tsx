@@ -283,9 +283,11 @@ export function AuditApp() {
                                     {/* Left: the verdict and the numbers behind it. */}
                                     <div className="min-w-0 space-y-5 lg:col-span-7">
                                         <VerdictCard audit={audit} />
-                                        {/* The PDF is part of the paid report. */}
+                                        {/* The PDF is part of the paid report: right under the verdict on phones... */}
                                         {audit.isUnlocked && (
-                                            <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
+                                            <div className="lg:hidden">
+                                                <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
+                                            </div>
                                         )}
                                         {switchingPays && (
                                             <ComparisonPanel
@@ -317,6 +319,12 @@ export function AuditApp() {
 
                                     {/* Right: what to do next. */}
                                     <div className="min-w-0 space-y-5 lg:col-span-5">
+                                        {/* ...and at the top of the action column on desktop. */}
+                                        {audit.isUnlocked && (
+                                            <div className="hidden lg:block">
+                                                <ReportDownloadButton auditId={session.auditId} accessToken={session.accessToken} />
+                                            </div>
+                                        )}
                                         {switchingPays && (
                                             <OfferList audit={audit}>
                                                 <div className="space-y-3 border-t border-slate-100 pt-4">

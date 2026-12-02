@@ -35,12 +35,12 @@ function yearsAndMonthsPl(totalMonths: number): string {
 
 export const pl = {
     meta: {
-        title: 'Audytor Refinansowania Hipoteki',
+        title: 'Kredyt Radar — czy refinansowanie hipoteki się opłaca?',
         description:
             'Kalkulator opłacalności refinansowania kredytu hipotecznego w Polsce — koszty, ubezpieczenia, próg zwrotu.',
     },
     header: {
-        title: 'Audytor Refinansowania AI',
+        title: 'Kredyt Radar',
         tagline: 'Kalkulator opłacalności refinansowania kredytu hipotecznego',
         badge: 'Narzędzie edukacyjne',
     },
@@ -51,7 +51,7 @@ export const pl = {
         label: 'Wersja testowa',
         text: 'Wyliczenia mogą zawierać błędy, a oferty banków są aktualizowane ręcznie. Każda uwaga pomaga:',
         cta: 'napisz do nas',
-        mailSubject: 'Audytor Refinansowania — opinia z testu',
+        mailSubject: 'Kredyt Radar — opinia z testu',
     },
     privacyNotice: 'Administratorem danych jest operator serwisu. Szczegóły, w tym Twoje prawa: ',
     form: {
@@ -167,7 +167,7 @@ export const pl = {
             `Zmiana przyniesie ok. ${pln(netSavings)} zysku netto w 5 lat (zwrot kosztów wejścia ${breakEven}). Dobry punkt wyjścia także do negocjacji z obecnym bankiem.`,
         fixedEndingSoon: (months: number) =>
             ` Uwaga: obecna stała stopa kończy Ci się za ${monthsPl(months)} — symulacja uwzględnia przejście na stawkę rynkową po tym terminie.`,
-        score: (score: number) => `Ocena Audytora: ${score.toFixed(1).replace('.', ',')} / 10`,
+        score: (score: number) => `Ocena oferty: ${score.toFixed(1).replace('.', ',')} / 10`,
         summary: (ltv: number, offers: number) => `LTV: ${pct(ltv, 1)} • Dopasowano ofert: ${offers}`,
         netSavings5Y: 'Zysk netto (5 lat)',
         monthlySaving: 'Oszczędność / mc',
@@ -209,7 +209,7 @@ export const pl = {
         unlocked: 'Pełny raport odblokowany',
         locked: 'Nazwy banków ukryte',
         lockedDetails:
-            'Nazwy banków, oprocentowanie i marże, raty, pełny rozkład kosztów, haczyki i notatki audytora oraz raport PDF — po odblokowaniu.',
+            'Nazwy banków, oprocentowanie i marże, raty, pełny rozkład kosztów, haczyki i uwagi do ofert oraz raport PDF — po odblokowaniu.',
         rank: (n: number) => `#${n} W RANKINGU`,
         hiddenName: (n: number, rateType: OfferRateType) => `Bank #${n} (${pl.offers.rateTypeLabel(rateType)})`,
         rateTypeLabel: (rateType: OfferRateType) =>
@@ -229,7 +229,7 @@ export const pl = {
         entryBalance: 'Bilans wejścia:',
         entryBonus: (value: number) => `+${pln(Math.abs(value))} premii`,
         entryCost: (value: number) => `${pln(value)} kosztu`,
-        auditorNotes: 'Analiza audytora:',
+        auditorNotes: 'Uwagi do oferty:',
         lifetime: 'Do końca kredytu:',
         dataAsOf: (date: string) => `Stan na ${date.split('-').reverse().join('.')}`,
         dataConfidence: { official: 'dane z banku', aggregator: 'dane z zestawienia rynkowego', estimate: 'dane szacunkowe' },
@@ -342,11 +342,13 @@ export const pl = {
     },
     report: {
         download: 'Pobierz raport PDF',
+        cardTitle: 'Twój pełny raport jest gotowy',
+        cardText: 'Top 3 banki, rozkład kosztów, haczyki do sprawdzenia i wskazówki do rozmowy z bankiem — w jednym PDF do wydruku.',
         downloading: 'Przygotowuję PDF...',
         downloadError: 'Nie udało się wygenerować raportu. Spróbuj ponownie.',
         locked: 'Raport PDF jest dostępny po odblokowaniu pełnego raportu.',
-        fileName: (date: string) => `audyt-refinansowania-${date}.pdf`,
-        brand: 'Audytor Refinansowania',
+        fileName: (date: string) => `kredyt-radar-raport-${date}.pdf`,
+        brand: 'Kredyt Radar',
         title: 'Raport z audytu kredytu hipotecznego',
         meta: (date: string, id: string) => `Data audytu: ${date} • Nr raportu: ${id}`,
         sections: {
