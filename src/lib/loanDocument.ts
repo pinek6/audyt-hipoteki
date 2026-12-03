@@ -191,3 +191,20 @@ export function parseScheduleText(text: string): ScheduleRow[] | null {
     }
     return rows.length >= MIN_SCHEDULE_ROWS ? rows : null;
 }
+
+/** Polish fixed-rate periods last at most 10 years; allow a little slack for the first installment date. */
+const MAX_FIXED_PERIOD_MONTHS = 10 * 12 + 3;
+
+/**
+ * True when an extracted fixed-rate end date is implausible — typically the date of the last installment
+ * read as the end of the fixed period: it falls within 6 months of the loan's end (or after it), or more
+ * than 10 years ahead.
+ */
+export function isImplausibleFixedRateEnd(fixedRateEndDate: string, remainingMonths: number | null | undefined, todayIso: string): boolean {
+    const [fy, fm] = fixedRateEndDate.split('-').map(Number);
+    const [ty, tm] = todayIso.split('-').map(Number);
+    if (!fy || !fm || !ty || !tm) return false;
+    const monthsAhead = (fy - ty) * 12 + (fm - tm);
+    if (monthsAhead > MAX_FIXED_PERIOD_MONTHS) return true;
+    return Boolean(remainingMonths && monthsAhead >= remainingMonths - 6);
+}

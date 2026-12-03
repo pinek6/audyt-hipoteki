@@ -295,6 +295,8 @@ export const pl = {
                     return 'Część parametrów (np. koszt ubezpieczenia) pochodzi z zestawień rynkowych — potwierdź je w banku.';
                 case 'OVERPAYMENT_FEE_RISK':
                     return 'Planujesz nadpłaty, a to oferta ze stałą stopą — bank może pobierać rekompensatę za nadpłaty w okresie stałej stopy. Sprawdź warunki przed złożeniem wniosku; wyliczenie jej nie uwzględnia.';
+                case 'LIFETIME_LOSS':
+                    return `Zysk dotyczy tylko najbliższych lat — w całym okresie kredytu ta zmiana kosztowałaby ok. ${pln(w.lifetimeLoss)} więcej (np. obecna marża po okresie stałej stopy jest niższa niż w tej ofercie). Rozważ zmianę tylko z planem ponownego refinansowania po okresie stałej stopy.`;
                 case 'SAVINGS_MAINLY_FROM_INSURANCE':
                     return `Zysk wynika głównie z tańszego ubezpieczenia (${signedPln(w.insuranceSavings)} w 5 lat), a nie z oprocentowania (${signedPln(w.interestSavings)}). Sprawdź najpierw, czy możesz obniżyć lub wypowiedzieć obecne ubezpieczenie bez zmiany banku.`;
             }

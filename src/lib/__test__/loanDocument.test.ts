@@ -4,6 +4,7 @@ import {
     analyzeScheduleExcerpt,
     classifyUpload,
     decodeText,
+    isImplausibleFixedRateEnd,
     MAX_TEXT_CHARS,
     parseScheduleText,
     type ScheduleRow,
@@ -150,5 +151,18 @@ describe('loanDocument - schedule excerpt (PDF path)', () => {
     it('needs a final date after the next installment', () => {
         expect(analyzeScheduleExcerpt(rows, null, '2026-12-01')).toBeNull();
         expect(analyzeScheduleExcerpt(rows, '2020-01-01', '2026-12-01')).toBeNull();
+    });
+});
+
+describe('isImplausibleFixedRateEnd', () => {
+    it('rejects the loan end date read as the end of the fixed period', () => {
+        expect(isImplausibleFixedRateEnd('2040-09-03', 165, '2026-12-03')).toBe(true);
+    });
+    it('rejects dates more than 10 years ahead', () => {
+        expect(isImplausibleFixedRateEnd('2038-01-01', null, '2026-12-03')).toBe(true);
+    });
+    it('accepts a normal fixed period', () => {
+        expect(isImplausibleFixedRateEnd('2031-12-02', 420, '2026-12-03')).toBe(false);
+        expect(isImplausibleFixedRateEnd('2027-04-20', 318, '2026-12-03')).toBe(false);
     });
 });

@@ -621,3 +621,28 @@ describe('planned monthly overpayment', () => {
         expect(userLoanInputSchema.safeParse({ ...rest, monthlyOverpayment: 10134 }).success).toBe(true);
     });
 });
+
+describe('lifetime loss', () => {
+    // Night audit: high fixed rate for 5 more years, then a low contract margin (1.5% + POLSTR).
+    const loan: UserLoanInput = {
+        currentBank: 'PKO BP', remainingPrincipal: 996800, remainingMonths: 420, currentInterestRate: 0.061,
+        currentRateType: 'FIXED', fixedRateEndDate: '2031-12-02', currentMargin: 0.012, currentReferenceIndex: 'POLSTR_1M',
+        installmentType: 'EQUAL', currentEarlyRepaymentFeePct: 0, currentMonthlyInsurance: 0,
+        propertyValue: 1265000, propertyType: 'APARTMENT', isEcoHome: false, incomeSource: 'UOP', monthlyNetIncome: 30000,
+        referenceDate: '2026-12-02',
+    };
+
+    it('flags a 5-year gain that is a loss over the whole term and caps the verdict', () => {
+        const result = runRefinanceAudit(loan, MOCK_OFFERS.filter((o) => o.id === 'ing-fixed-5y'));
+        const best = result.bestOffer!;
+        expect(best.netSavings5Y).toBeGreaterThan(0);
+        expect(best.netSavingsLifetime).toBeLessThan(-5000);
+        expect(best.warnings).toContainEqual({ code: 'LIFETIME_LOSS', lifetimeLoss: -best.netSavingsLifetime });
+        expect(result.verdict).not.toBe('STRONGLY_RECOMMENDED');
+    });
+
+    it('does not flag an offer that also wins over the whole term', () => {
+        const best = runRefinanceAudit({ ...loan, currentMargin: 0.03 }, MOCK_OFFERS.filter((o) => o.id === 'ing-fixed-5y')).bestOffer!;
+        expect(best.warnings.map((w) => w.code)).not.toContain('LIFETIME_LOSS');
+    });
+});

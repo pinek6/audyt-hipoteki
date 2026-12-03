@@ -123,7 +123,9 @@ export type OfferWarning =
     /** Most of the 5-year gain comes from cheaper insurance/fees, not from the interest rate. */
     | { code: 'SAVINGS_MAINLY_FROM_INSURANCE'; insuranceSavings: number; interestSavings: number }
     /** Planned overpayments on a fixed-rate offer: the bank may charge compensation during the fixed period. */
-    | { code: 'OVERPAYMENT_FEE_RISK' };
+    | { code: 'OVERPAYMENT_FEE_RISK' }
+    /** Gains over 5 years but costs more over the whole remaining term (e.g. the current margin is lower). */
+    | { code: 'LIFETIME_LOSS'; lifetimeLoss: number };
 
 export type AuditAssumption =
     | { code: 'CREDITWORTHINESS_NOT_VERIFIED' }
@@ -238,6 +240,8 @@ export const FIXED_RATE_ENDING_SOON_MONTHS = 6;
 export const LIFETIME_TIE_BREAK_PLN = 2000;
 /** A longer-term alternative is only worth pointing out above this extra saving. */
 export const LONG_TERM_ALTERNATIVE_MIN_PLN = 5000;
+/** A lifetime loss above this flags the offer and keeps it from the top verdict. */
+export const LIFETIME_LOSS_MIN_PLN = 5000;
 
 const FIXED_PERIOD_MONTHS: Record<OfferRateType, number> = {
     FIXED_5Y: 60,
@@ -566,7 +570,9 @@ function scoreVerdict(bestOffer: OfferSimulation | null): { verdict: Verdict; au
     // A gain mostly from insurance is real but less certain (the current premium can often be cut without
     // switching), so it never earns the top verdict on its own.
     const insuranceDriven = bestOffer.warnings.some((w) => w.code === 'SAVINGS_MAINLY_FROM_INSURANCE');
-    if (bestOffer.netSavings5Y >= 15000 && breakEven <= 12 && !insuranceDriven) {
+    // A 5-year gain that turns into a loss over the whole term is not a clear win either.
+    const lifetimeLoss = bestOffer.warnings.some((w) => w.code === 'LIFETIME_LOSS');
+    if (bestOffer.netSavings5Y >= 15000 && breakEven <= 12 && !insuranceDriven && !lifetimeLoss) {
         return {
             verdict: 'STRONGLY_RECOMMENDED',
             auditScore: Math.min(9.9, Number((7.5 + bestOffer.netSavings5Y / 20000).toFixed(1))),
@@ -785,6 +791,9 @@ export function runRefinanceAudit(
         }
         const netSavingsLifetime =
             currentLifetime.totalInterestAndFees - newLifetime.totalInterestAndFees - switchingCostTotal;
+        if (netSavings5Y > 0 && netSavingsLifetime <= -LIFETIME_LOSS_MIN_PLN) {
+            offerWarnings.push({ code: 'LIFETIME_LOSS', lifetimeLoss: -netSavingsLifetime });
+        }
 
         // Break-even: first month in which cumulative cost savings (interest + insurance + fees, i.e. the
         // same basis as netSavings5Y) cover the switching cost. Principal repayment is not a cost, so a

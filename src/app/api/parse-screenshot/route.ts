@@ -9,6 +9,7 @@ import {
     analyzeScheduleExcerpt,
     classifyUpload,
     decodeText,
+    isImplausibleFixedRateEnd,
     parseScheduleText,
     type ScheduleFacts,
 } from '@/lib/loanDocument';
@@ -119,7 +120,7 @@ Critical rules:
 3. "remainingMonths": number of remaining installments/months. If only the date of the last installment is shown, count the months from ${currentMonth} to that date.
 4. "currentBank": match only to one of: ${SUPPORTED_BANKS.map((b) => `"${b}"`).join(', ')}, otherwise null. Santander Bank Polska was renamed to "Erste Bank Polska" in 2026 — map Santander to it.
 5. "currentRateType": "FIXED" for a fixed / periodically fixed rate, "VARIABLE" for a variable rate (WIBOR / POLSTR).
-6. "fixedRateEndDate": end date of the fixed-rate period as "YYYY-MM-DD", or null.
+6. "fixedRateEndDate": end date of the fixed-rate period ("okres stałej stopy / oprocentowania do") as "YYYY-MM-DD", or null. Never use the loan end date or the date of the last installment here — if only those are shown, return null.
 7. "currentMonthlyInsurance": monthly insurance cost in PLN, or null.
 8. "hasGovernmentSubsidies": true if the image mentions "Bezpieczny Kredyt 2%", "BK2%", "dopłaty rządowe" or "RKM".
 9. "currentMarginPct": the bank margin in percent if shown (e.g. "marża 1,99%" -> 1.99), otherwise null. "currentReferenceIndex": "WIBOR_1M", "WIBOR_3M", "WIBOR_6M" or "POLSTR_1M" if the reference rate is shown, otherwise null.
@@ -239,6 +240,11 @@ export async function POST(req: NextRequest) {
             console.warn('Screenshot extraction dropped invalid fields:', droppedFields.join(', '));
         }
         if (data.currentBank && !SUPPORTED_BANKS.includes(data.currentBank)) data.currentBank = null;
+        // The loan end date is often mistaken for the end of the fixed period; leave it for the user instead.
+        if (data.fixedRateEndDate && isImplausibleFixedRateEnd(data.fixedRateEndDate, data.remainingMonths, todayIso)) {
+            console.warn('Dropped implausible fixedRateEndDate:', data.fixedRateEndDate);
+            data.fixedRateEndDate = null;
+        }
 
         return NextResponse.json({ success: true, data });
     } catch (err: unknown) {
