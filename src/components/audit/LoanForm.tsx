@@ -1,10 +1,10 @@
 'use client';
 
-import { useId, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useId, type ClipboardEvent, type ReactNode } from 'react';
 import { AlertTriangle, Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import { BANK_OPTIONS } from '@/lib/banks';
-import { exampleFields, type ExampleField, type LoanFormField, type LoanFormValues } from './loanFormValues';
+import { EXAMPLE_PRINCIPAL, exampleFields, type ExampleField, type LoanFormField, type LoanFormValues } from './loanFormValues';
 import { ScreenshotDropzone, type UploadFeedback } from './ScreenshotDropzone';
 
 interface LoanFormProps {
@@ -145,14 +145,10 @@ export function LoanForm({
     const ex = (key: ExampleField) => examples.has(key);
     const ic = (key: LoanFormField) =>
         imp(key) ? importedInputClass : examples.has(key as ExampleField) ? exampleInputClass : inputClass;
-    // Submitting with the example loan amount asks for a second click first.
-    const [confirmingExample, setConfirmingExample] = useState(false);
     const detailFields: LoanFormField[] = ['currentMarginPct', 'currentReferenceIndex', 'currentMonthlyInsurance', 'installmentType'];
     const importedInDetails = detailFields.filter(imp).length;
-    const set = <K extends keyof LoanFormValues>(key: K, value: LoanFormValues[K]) => {
-        setConfirmingExample(false);
+    const set = <K extends keyof LoanFormValues>(key: K, value: LoanFormValues[K]) =>
         onChange({ ...values, [key]: value });
-    };
     const num = (key: keyof LoanFormValues) => (e: { target: { value: string } }) =>
         set(key, Number(e.target.value) as never);
 
@@ -179,11 +175,6 @@ export function LoanForm({
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                if (ex('remainingPrincipal') && !confirmingExample) {
-                    setConfirmingExample(true);
-                    return;
-                }
-                setConfirmingExample(false);
                 onSubmit();
             }}
             onPaste={handlePaste}
@@ -246,9 +237,9 @@ export function LoanForm({
                             />
                         )}
                     </Field>
-                    <Field label={t.remainingPrincipal} imported={imp('remainingPrincipal')} example={ex('remainingPrincipal')}>
+                    <Field label={t.remainingPrincipal} imported={imp('remainingPrincipal')}>
                         {(id) => (
-                            <input id={id} type="number" inputMode="decimal" required min={20000} value={values.remainingPrincipal} onChange={num('remainingPrincipal')} className={ic('remainingPrincipal')} />
+                            <input id={id} type="number" inputMode="decimal" required min={20000} placeholder={t.principalPlaceholder(EXAMPLE_PRINCIPAL.toLocaleString('pl-PL'))} value={values.remainingPrincipal || ''} onChange={num('remainingPrincipal')} className={ic('remainingPrincipal')} />
                         )}
                     </Field>
                     <Field label={t.remainingMonths} imported={imp('remainingMonths')} example={ex('remainingMonths')}>
@@ -269,7 +260,7 @@ export function LoanForm({
                     <div className="flex min-w-0 flex-col justify-end">
                         <div className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs ${ltvTone}`}>
                             <span>{t.currentLtv}</span>
-                            <span className="font-bold">{liveLtv.toFixed(1)}%</span>
+                            <span className="font-bold">{values.remainingPrincipal > 0 ? `${liveLtv.toFixed(1)}%` : '—'}</span>
                         </div>
                     </div>
                     <div className="col-span-2 flex flex-col justify-end md:col-span-1">
@@ -450,20 +441,13 @@ export function LoanForm({
                     </div>
                 </details>
 
-                <div className="lg:col-span-3">
-                {confirmingExample && (
-                    <p role="alert" className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                        {t.exampleConfirm(values.remainingPrincipal.toLocaleString('pl-PL') + ' zł')}
-                    </p>
-                )}
                 <button
                     type="submit"
                     disabled={isSubmitting || isParsingScreenshot}
-                    className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50"
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50 lg:col-span-3"
                 >
-                    {isSubmitting ? t.submitting : confirmingExample ? t.exampleConfirmButton : t.submit}
+                    {isSubmitting ? t.submitting : t.submit}
                 </button>
-                </div>
             </div>
         </form>
     );

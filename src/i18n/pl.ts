@@ -62,10 +62,8 @@ export const pl = {
         title: 'Parametry Twojego obecnego kredytu',
         importedTag: 'z pliku',
         exampleTag: 'przykład',
-        exampleBanner: 'To przykładowe dane — wpisz swoje albo wrzuć plik. Pola w żółtej przerywanej ramce mają jeszcze wartości przykładowe.',
-        exampleConfirm: (principal: string) =>
-            `Kwota kredytu to wciąż przykład (${principal}). Wpisz swoją albo kliknij ponownie, żeby policzyć przykład.`,
-        exampleConfirmButton: 'Policz przykład',
+        exampleBanner: 'Wpisz dane swojego kredytu albo wrzuć plik. Pola w żółtej przerywanej ramce mają jeszcze wartości przykładowe.',
+        principalPlaceholder: (example: string) => `np. ${example}`,
         importedInDetails: (n: number) => `${n} z pliku`,
         basicsTitle: 'Podstawowe dane',
         basicsHint: 'Znajdziesz je w aplikacji banku w szczegółach kredytu.',

@@ -26,18 +26,18 @@ describe('extractedFields', () => {
 
 describe('isExampleLoan', () => {
     it('flags an audit run on the pre-filled example', () => {
-        expect(isExampleLoan(toUserLoanInput(DEFAULT_LOAN_FORM_VALUES))).toBe(true);
+        expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, remainingPrincipal: 426101 }))).toBe(true);
     });
 
     it('does not flag a loan with the user’s own numbers', () => {
         expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, remainingPrincipal: 183777 }))).toBe(false);
-        expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, currentInterestRatePct: 8.04 }))).toBe(false);
+        expect(isExampleLoan(toUserLoanInput({ ...DEFAULT_LOAN_FORM_VALUES, remainingPrincipal: 426101, currentInterestRatePct: 8.04 }))).toBe(false);
     });
 });
 
 describe('exampleFields', () => {
     it('lists the numeric fields still holding the example', () => {
-        expect(exampleFields(DEFAULT_LOAN_FORM_VALUES)).toEqual(new Set(['remainingPrincipal', 'remainingMonths', 'currentInterestRatePct', 'propertyValue']));
+        expect(exampleFields(DEFAULT_LOAN_FORM_VALUES)).toEqual(new Set(['remainingMonths', 'currentInterestRatePct', 'propertyValue']));
         expect(exampleFields({ ...DEFAULT_LOAN_FORM_VALUES, remainingPrincipal: 300000, propertyValue: 830000 })).toEqual(new Set(['remainingMonths', 'currentInterestRatePct']));
     });
 });

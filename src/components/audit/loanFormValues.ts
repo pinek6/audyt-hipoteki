@@ -33,7 +33,8 @@ export interface LoanFormValues {
 
 export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     currentBank: 'PKO BP',
-    remainingPrincipal: 426101,
+    // Left empty (0 = not entered): visitors kept the example amount and audited a loan that wasn't theirs.
+    remainingPrincipal: 0,
     remainingMonths: 278,
     currentInterestRatePct: 8.03,
     currentRateType: 'FIXED',
@@ -57,7 +58,9 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
 };
 
 /** Numeric fields pre-filled with the example loan; a match by coincidence is very unlikely. */
-const EXAMPLE_FIELDS = ['remainingPrincipal', 'remainingMonths', 'currentInterestRatePct', 'propertyValue'] as const;
+/** The example loan amount, shown as a placeholder only. */
+export const EXAMPLE_PRINCIPAL = 426101;
+const EXAMPLE_FIELDS = ['remainingMonths', 'currentInterestRatePct', 'propertyValue'] as const;
 export type ExampleField = (typeof EXAMPLE_FIELDS)[number];
 
 /** Fields that still hold the example value (not typed in or imported by the user). */
@@ -73,7 +76,7 @@ export function isExampleLoan(input: Pick<UserLoanInput, 'currentBank' | 'remain
     const d = DEFAULT_LOAN_FORM_VALUES;
     return (
         input.currentBank === d.currentBank &&
-        input.remainingPrincipal === d.remainingPrincipal &&
+        input.remainingPrincipal === EXAMPLE_PRINCIPAL &&
         input.remainingMonths === d.remainingMonths &&
         Math.abs(input.currentInterestRate - d.currentInterestRatePct / 100) < 1e-9
     );
