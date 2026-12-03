@@ -1,10 +1,10 @@
 'use client';
 
-import { useId, type ClipboardEvent, type ReactNode } from 'react';
-import { Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
+import { useId, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { AlertTriangle, Calculator, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
 import { pl } from '@/i18n/pl';
 import { BANK_OPTIONS } from '@/lib/banks';
-import type { LoanFormField, LoanFormValues } from './loanFormValues';
+import { exampleFields, type ExampleField, type LoanFormField, type LoanFormValues } from './loanFormValues';
 import { ScreenshotDropzone, type UploadFeedback } from './ScreenshotDropzone';
 
 interface LoanFormProps {
@@ -25,6 +25,18 @@ const inputClass =
 const importedInputClass =
     'w-full rounded-lg border-2 border-sky-400 bg-sky-50 px-3 py-[7px] text-sm text-slate-900 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
 
+/** Same control, still holding the pre-filled example value. */
+const exampleInputClass =
+    'w-full rounded-lg border border-dashed border-amber-400 bg-amber-50/60 px-3 py-2 text-sm text-slate-500 transition focus:border-emerald-500 focus:text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+
+function ExampleTag() {
+    return (
+        <span className="hidden shrink-0 rounded bg-amber-100 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-700 sm:inline">
+            {pl.form.exampleTag}
+        </span>
+    );
+}
+
 /** Small tag next to the label of an imported field. */
 function ImportedTag() {
     return (
@@ -39,11 +51,13 @@ function Field({
     label,
     hint,
     imported = false,
+    example = false,
     children,
 }: {
     label: string;
     hint?: string;
     imported?: boolean;
+    example?: boolean;
     children: (id: string, describedBy?: string) => ReactNode;
 }) {
     const id = useId();
@@ -58,6 +72,7 @@ function Field({
                     </span>
                 )}
                 {imported && <ImportedTag />}
+                {example && <ExampleTag />}
             </label>
             {children(id, hint ? hintId : undefined)}
             {hint && (
@@ -126,11 +141,18 @@ export function LoanForm({
 }: LoanFormProps) {
     const t = pl.form;
     const imp = (key: LoanFormField) => importedFields.has(key);
-    const ic = (key: LoanFormField) => (imp(key) ? importedInputClass : inputClass);
+    const examples = exampleFields(values);
+    const ex = (key: ExampleField) => examples.has(key);
+    const ic = (key: LoanFormField) =>
+        imp(key) ? importedInputClass : examples.has(key as ExampleField) ? exampleInputClass : inputClass;
+    // Submitting with the example loan amount asks for a second click first.
+    const [confirmingExample, setConfirmingExample] = useState(false);
     const detailFields: LoanFormField[] = ['currentMarginPct', 'currentReferenceIndex', 'currentMonthlyInsurance', 'installmentType'];
     const importedInDetails = detailFields.filter(imp).length;
-    const set = <K extends keyof LoanFormValues>(key: K, value: LoanFormValues[K]) =>
+    const set = <K extends keyof LoanFormValues>(key: K, value: LoanFormValues[K]) => {
+        setConfirmingExample(false);
         onChange({ ...values, [key]: value });
+    };
     const num = (key: keyof LoanFormValues) => (e: { target: { value: string } }) =>
         set(key, Number(e.target.value) as never);
 
@@ -157,6 +179,11 @@ export function LoanForm({
         <form
             onSubmit={(e) => {
                 e.preventDefault();
+                if (ex('remainingPrincipal') && !confirmingExample) {
+                    setConfirmingExample(true);
+                    return;
+                }
+                setConfirmingExample(false);
                 onSubmit();
             }}
             onPaste={handlePaste}
@@ -167,6 +194,12 @@ export function LoanForm({
                 <h2 className="font-semibold text-slate-900">{t.title}</h2>
                 <span className="hidden text-xs text-slate-500 md:inline">— {t.basicsHint}</span>
             </div>
+            {examples.size > 0 && (
+                <p className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t.exampleBanner}
+                </p>
+            )}
 
             <div className="grid gap-4 lg:grid-cols-12">
                 {/* Document / screenshot shortcut */}
@@ -213,24 +246,24 @@ export function LoanForm({
                             />
                         )}
                     </Field>
-                    <Field label={t.remainingPrincipal} imported={imp('remainingPrincipal')}>
+                    <Field label={t.remainingPrincipal} imported={imp('remainingPrincipal')} example={ex('remainingPrincipal')}>
                         {(id) => (
                             <input id={id} type="number" inputMode="decimal" required min={20000} value={values.remainingPrincipal} onChange={num('remainingPrincipal')} className={ic('remainingPrincipal')} />
                         )}
                     </Field>
-                    <Field label={t.remainingMonths} imported={imp('remainingMonths')}>
+                    <Field label={t.remainingMonths} imported={imp('remainingMonths')} example={ex('remainingMonths')}>
                         {(id) => (
                             <input id={id} type="number" inputMode="numeric" required min={12} max={420} value={values.remainingMonths} onChange={num('remainingMonths')} className={ic('remainingMonths')} />
                         )}
                     </Field>
-                    <Field label={t.interestRate} hint={t.hints.interestRate} imported={imp('currentInterestRatePct')}>
+                    <Field label={t.interestRate} hint={t.hints.interestRate} imported={imp('currentInterestRatePct')} example={ex('currentInterestRatePct')}>
                         {(id, describedBy) => (
                             <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" step="0.01" required min={1} max={20} value={values.currentInterestRatePct} onChange={num('currentInterestRatePct')} className={ic('currentInterestRatePct')} />
                         )}
                     </Field>
-                    <Field label={t.propertyValue} hint={t.hints.propertyValue}>
+                    <Field label={t.propertyValue} hint={t.hints.propertyValue} example={ex('propertyValue')}>
                         {(id, describedBy) => (
-                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" required min={50000} value={values.propertyValue} onChange={num('propertyValue')} className={inputClass} />
+                            <input id={id} aria-describedby={describedBy} type="number" inputMode="decimal" required min={50000} value={values.propertyValue} onChange={num('propertyValue')} className={ic('propertyValue')} />
                         )}
                     </Field>
                     <div className="flex min-w-0 flex-col justify-end">
@@ -417,13 +450,20 @@ export function LoanForm({
                     </div>
                 </details>
 
+                <div className="lg:col-span-3">
+                {confirmingExample && (
+                    <p role="alert" className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                        {t.exampleConfirm(values.remainingPrincipal.toLocaleString('pl-PL') + ' zł')}
+                    </p>
+                )}
                 <button
                     type="submit"
                     disabled={isSubmitting || isParsingScreenshot}
-                    className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50 lg:col-span-3"
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-50"
                 >
-                    {isSubmitting ? t.submitting : t.submit}
+                    {isSubmitting ? t.submitting : confirmingExample ? t.exampleConfirmButton : t.submit}
                 </button>
+                </div>
             </div>
         </form>
     );

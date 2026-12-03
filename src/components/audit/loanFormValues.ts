@@ -56,6 +56,15 @@ export const DEFAULT_LOAN_FORM_VALUES: LoanFormValues = {
     monthlyNetIncome: 8000,
 };
 
+/** Numeric fields pre-filled with the example loan; a match by coincidence is very unlikely. */
+const EXAMPLE_FIELDS = ['remainingPrincipal', 'remainingMonths', 'currentInterestRatePct', 'propertyValue'] as const;
+export type ExampleField = (typeof EXAMPLE_FIELDS)[number];
+
+/** Fields that still hold the example value (not typed in or imported by the user). */
+export function exampleFields(values: LoanFormValues): Set<ExampleField> {
+    return new Set(EXAMPLE_FIELDS.filter((k) => values[k] === DEFAULT_LOAN_FORM_VALUES[k]));
+}
+
 /**
  * True when the audit was run on the pre-filled example loan (the visitor clicked "Oblicz" without
  * entering their own numbers). Stored with the audit so statistics can tell examples from real loans.
